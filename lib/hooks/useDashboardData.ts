@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useQuery } from 'react-query';
-import axios from 'axios';
+import { supabase } from '../supabase';
 
 interface DashboardData {
   stats: {
@@ -16,74 +15,145 @@ interface DashboardData {
 export function useDashboardData() {
   const [data, setData] = useState<DashboardData>({
     stats: {
-      totalIssues: 1284,
-      resolvedToday: 47,
-      inProgress: 126,
-      criticalIssues: 23,
+      totalIssues: 0,
+      resolvedToday: 0,
+      inProgress: 0,
+      criticalIssues: 0,
     },
     issues: [],
     activities: [],
   });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<any>(null);
 
-  const { data: fetchedData, isLoading, error, refetch } = useQuery(
-    'dashboardData',
-    async () => {
-      try {
-        const response = await axios.get('/api/dashboard');
-        return response.data;
-      } catch (error) {
-        // Return demo data if API fails
-        return {
-          stats: {
-            totalIssues: 1284,
-            resolvedToday: 47,
-            inProgress: 126,
-            criticalIssues: 23,
-          },
-          issues: [
-            {
-              id: '#1284',
-              title: 'Pothole on Main Street',
-              category: 'Road',
-              location: { lat: 40.7128, lng: -74.0060 },
-              address: 'Main St & 5th Ave',
-              priority: 'high',
-              status: 'new',
-              reportedAt: new Date(),
-            },
-            {
-              id: '#1283',
-              title: 'Broken Streetlight',
-              category: 'Lighting',
-              location: { lat: 40.7260, lng: -73.9960 },
-              address: 'Park Avenue',
-              priority: 'medium',
-              status: 'in-progress',
-              assignedTo: 'Team A',
-              reportedAt: new Date(Date.now() - 5 * 60 * 60 * 1000),
-            },
-          ],
-          activities: [],
-        };
-      }
-    },
-    {
-      refetchInterval: 30000, // Refetch every 30 seconds
-      staleTime: 10000,
+  // Fetch initial data
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      
+      // Fetch all issues from Supabase
+      const { data: issues, error: issuesError } = await supabase
+        .from('issues')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (issuesError) throw issuesError;
+
+      // Calculate stats from real data
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const stats = {
+        totalIssues: issues?.length || 0,
+        resolvedToday: issues?.filter(i => 
+          i.status === 'resolved' && 
+          new Date(i.updated_at) >= today
+        ).length || 0,
+        inProgress: issues?.filter(i => i.status === 'in_progress').length || 0,
+        criticalIssues: issues?.filter(i => i.priority === 'critical').length || 0,
+      };
+
+      // Fetch recent activities (comments, status changes, etc.)
+      const { data: comments } = await supabase
+        .from('comments')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+      // Create activity feed from issues and comments
+      const activities = [];
+      
+      // Add recent issue creations as activities
+      issues?.slice(0, 5).forEach(issue => {
+        activities.push({
+          id: `issue-${issue.id}`,
+          type: 'issue_created',
+          title: 'New Issue Reported',
+          description: issue.title,
+          time: issue.created_at,
+          user: issue.user_name || 'Anonymous',
+          icon: 'report',
+          color: '#4F46E5'
+        });
+      });
+
+      // Add recent comments as activities  
+      comments?.forEach(comment => {
+        activities.push({
+          id: `comment-${comment.id}`,
+          type: 'comment',
+          title: 'New Comment',
+          description: comment.content,
+          time: comment.created_at,
+          user: comment.user_name,
+          icon: 'comment',
+          color: '#10B981'
+        });
+      });
+
+      // Sort activities by time
+      activities.sort((a, b) => 
+        new Date(b.time).getTime() - new Date(a.time).getTime()
+      );
+
+      setData({
+        stats,
+        issues: issues || [],
+        activities: activities.slice(0, 10), // Keep only 10 most recent
+      });
+
+    } catch (err) {
+      console.error('Error fetching dashboard data:', err);
+      setError(err);
+    } finally {
+      setLoading(false);
     }
-  );
+  };
 
+  // Set up real-time subscriptions
   useEffect(() => {
-    if (fetchedData) {
-      setData(fetchedData);
-    }
-  }, [fetchedData]);
+    // Initial fetch
+    fetchData();
+
+    // Subscribe to real-time changes
+    const issuesSubscription = supabase
+      .channel('dashboard-issues')
+      .on('postgres_changes', 
+        { event: '*', schema: 'public', table: 'issues' },
+        (payload) => {
+          console.log('Real-time issue update:', payload);
+          fetchData(); // Refetch all data when issues change
+        }
+      )
+      .subscribe();
+
+    const commentsSubscription = supabase
+      .channel('dashboard-comments')
+      .on('postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'comments' },
+        (payload) => {
+          console.log('New comment:', payload);
+          fetchData(); // Refetch to include new comment
+        }
+      )
+      .subscribe();
+
+    // Cleanup subscriptions
+    return () => {
+      supabase.removeChannel(issuesSubscription);
+      supabase.removeChannel(commentsSubscription);
+    };
+  }, []);
+
+  const refetch = () => {
+    fetchData();
+  };
 
   return {
     stats: data.stats,
     issues: data.issues,
     activities: data.activities,
-    loading: isLoading && !data.stats.totalIssues, // Only show loading if we don't have default data
+    loading,
     error,
     refetch,
   };

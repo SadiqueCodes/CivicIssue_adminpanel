@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
-import io, { Socket } from 'socket.io-client';
+import { useEffect, useState, useCallback } from 'react';
+import { supabase } from '../supabase';
 
 interface Message {
   type: string;
@@ -7,62 +7,49 @@ interface Message {
   timestamp: Date;
 }
 
-export function useWebSocket(url: string) {
+export function useWebSocket(url?: string) {
   const [isConnected, setIsConnected] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
-  const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
-    // Initialize socket connection
-    socketRef.current = io(url, {
-      transports: ['websocket'],
-      reconnection: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000,
-    });
-
-    socketRef.current.on('connect', () => {
-      console.log('WebSocket connected');
-      setIsConnected(true);
-    });
-
-    socketRef.current.on('disconnect', () => {
-      console.log('WebSocket disconnected');
-      setIsConnected(false);
-    });
-
-    socketRef.current.on('message', (message: Message) => {
-      setMessages(prev => [...prev, { ...message, timestamp: new Date() }]);
-    });
-
-    socketRef.current.on('new_issue', (data: any) => {
-      setMessages(prev => [...prev, {
-        type: 'new_issue',
-        data,
-        timestamp: new Date(),
-      }]);
-    });
-
-    socketRef.current.on('issue_updated', (data: any) => {
-      setMessages(prev => [...prev, {
-        type: 'issue_updated',
-        data,
-        timestamp: new Date(),
-      }]);
-    });
+    // Use Supabase real-time instead of WebSocket
+    const subscription = supabase
+      .channel('realtime-issues')
+      .on('postgres_changes', { 
+        event: 'INSERT', 
+        schema: 'public', 
+        table: 'issues' 
+      }, (payload) => {
+        setMessages(prev => [...prev, {
+          type: 'new_issue',
+          data: payload.new,
+          timestamp: new Date(),
+        }]);
+      })
+      .on('postgres_changes', { 
+        event: 'UPDATE', 
+        schema: 'public', 
+        table: 'issues' 
+      }, (payload) => {
+        setMessages(prev => [...prev, {
+          type: 'issue_updated',
+          data: payload.new,
+          timestamp: new Date(),
+        }]);
+      })
+      .subscribe((status) => {
+        setIsConnected(status === 'SUBSCRIBED');
+      });
 
     return () => {
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-      }
+      supabase.removeChannel(subscription);
     };
-  }, [url]);
+  }, []);
 
   const sendMessage = useCallback((message: any) => {
-    if (socketRef.current && isConnected) {
-      socketRef.current.emit('message', message);
-    }
-  }, [isConnected]);
+    // Not needed with Supabase real-time
+    console.log('Message would be sent:', message);
+  }, []);
 
   return {
     isConnected,

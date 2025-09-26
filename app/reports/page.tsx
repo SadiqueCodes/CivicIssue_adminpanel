@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -17,386 +17,409 @@ import {
   TableHead,
   TableRow,
   Chip,
-  IconButton,
+  CircularProgress,
+  Alert,
 } from '@mui/material';
 import {
   Download,
   FileDownload,
   PictureAsPdf,
   TableChart,
-  MoreVert,
   CalendarToday,
+  Description,
 } from '@mui/icons-material';
-
-interface Report {
-  id: string;
-  name: string;
-  type: 'summary' | 'detailed' | 'analytics';
-  dateRange: string;
-  generatedAt: Date;
-  fileSize: string;
-  status: 'ready' | 'generating' | 'failed';
-}
-
-const mockReports: Report[] = [
-  {
-    id: 'R001',
-    name: 'Weekly Issues Summary',
-    type: 'summary',
-    dateRange: 'Mar 1-7, 2024',
-    generatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
-    fileSize: '2.4 MB',
-    status: 'ready',
-  },
-  {
-    id: 'R002',
-    name: 'Monthly Analytics Report',
-    type: 'analytics',
-    dateRange: 'February 2024',
-    generatedAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
-    fileSize: '5.7 MB',
-    status: 'ready',
-  },
-  {
-    id: 'R003',
-    name: 'Detailed Issues Export',
-    type: 'detailed',
-    dateRange: 'Jan 1-31, 2024',
-    generatedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
-    fileSize: '12.3 MB',
-    status: 'ready',
-  },
-];
+import DashboardLayout from '@/components/Layout/DashboardLayout';
+import ProtectedRoute from '@/components/auth/ProtectedRoute';
+import { generatePDFReport, generateExcelReport, fetchReportData } from '@/lib/reports';
+import { saveAs } from 'file-saver';
+import * as XLSX from 'xlsx';
+import toast from 'react-hot-toast';
 
 export default function Reports() {
-  const [reportType, setReportType] = useState('summary');
-  const [dateRange, setDateRange] = useState('last-week');
-  const [format, setFormat] = useState('pdf');
+  const [reportType, setReportType] = useState('all');
+  const [dateRange, setDateRange] = useState('week');
+  const [category, setCategory] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [priority, setPriority] = useState('all');
+  const [generating, setGenerating] = useState(false);
+  const [recentReports, setRecentReports] = useState<any[]>([]);
 
-  const formatTimeAgo = (date: Date) => {
-    const hours = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60));
-    if (hours < 1) return 'Just now';
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    if (days === 1) return '1d ago';
-    return `${days}d ago`;
+  useEffect(() => {
+    // Load any previously generated reports from localStorage
+    const saved = localStorage.getItem('recentReports');
+    if (saved) {
+      setRecentReports(JSON.parse(saved));
+    }
+  }, []);
+
+  const getDateRange = () => {
+    const endDate = new Date();
+    let startDate = new Date();
+    
+    switch(dateRange) {
+      case 'today':
+        startDate = new Date();
+        startDate.setHours(0, 0, 0, 0);
+        break;
+      case 'week':
+        startDate.setDate(startDate.getDate() - 7);
+        break;
+      case 'month':
+        startDate.setMonth(startDate.getMonth() - 1);
+        break;
+      case 'quarter':
+        startDate.setMonth(startDate.getMonth() - 3);
+        break;
+      case 'year':
+        startDate.setFullYear(startDate.getFullYear() - 1);
+        break;
+    }
+    
+    return { startDate, endDate };
   };
 
-  const getReportIcon = (type: string) => {
-    switch (type) {
-      case 'summary': return <FileDownload sx={{ fontSize: 16, color: '#757575' }} />;
-      case 'analytics': return <TableChart sx={{ fontSize: 16, color: '#757575' }} />;
-      case 'detailed': return <PictureAsPdf sx={{ fontSize: 16, color: '#757575' }} />;
-      default: return <FileDownload sx={{ fontSize: 16, color: '#757575' }} />;
+  const handleGenerateReport = async (format: 'pdf' | 'excel' | 'csv') => {
+    setGenerating(true);
+    
+    try {
+      const { startDate, endDate } = getDateRange();
+      
+      // Fetch data based on filters
+      const data = await fetchReportData({
+        startDate,
+        endDate,
+        category: category !== 'all' ? category : undefined,
+        status: status !== 'all' ? status : undefined,
+        priority: priority !== 'all' ? priority : undefined,
+      });
+
+      const timestamp = new Date().toISOString().split('T')[0];
+      let filename = '';
+
+      if (format === 'pdf') {
+        const pdf = await generatePDFReport(data);
+        filename = `civic-report-${timestamp}.pdf`;
+        pdf.save(filename);
+        toast.success('PDF report generated successfully!');
+      } else if (format === 'excel') {
+        const wb = await generateExcelReport(data);
+        filename = `civic-report-${timestamp}.xlsx`;
+        XLSX.writeFile(wb, filename);
+        toast.success('Excel report generated successfully!');
+      } else if (format === 'csv') {
+        // Generate CSV
+        const csvContent = generateCSV(data.issues || []);
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        filename = `civic-report-${timestamp}.csv`;
+        saveAs(blob, filename);
+        toast.success('CSV report generated successfully!');
+      }
+
+      // Add to recent reports
+      const newReport = {
+        id: Date.now().toString(),
+        name: filename,
+        type: reportType,
+        format,
+        dateRange: `${startDate.toLocaleDateString()} - ${endDate.toLocaleDateString()}`,
+        generatedAt: new Date(),
+        issueCount: data.issues?.length || 0,
+      };
+
+      const updated = [newReport, ...recentReports.slice(0, 9)];
+      setRecentReports(updated);
+      localStorage.setItem('recentReports', JSON.stringify(updated));
+
+    } catch (error) {
+      console.error('Error generating report:', error);
+      toast.error('Failed to generate report');
+    } finally {
+      setGenerating(false);
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'ready': return '#4caf50';
-      case 'generating': return '#ff9800';
-      case 'failed': return '#f44336';
-      default: return '#757575';
-    }
+  const generateCSV = (issues: any[]) => {
+    const headers = ['ID', 'Title', 'Description', 'Category', 'Priority', 'Status', 'Location', 'Reporter', 'Created Date'];
+    const rows = issues.map(issue => [
+      issue.id,
+      issue.title,
+      issue.description,
+      issue.category,
+      issue.priority,
+      issue.status,
+      issue.location?.address || 'N/A',
+      issue.user_name || issue.user_email,
+      new Date(issue.created_at).toLocaleDateString()
+    ]);
+
+    const csvContent = [
+      headers.join(','),
+      ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
+    ].join('\\n');
+
+    return csvContent;
   };
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Typography variant="h5" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 3 }}>
-        Reports
-      </Typography>
+    <ProtectedRoute>
+      <DashboardLayout>
+        <Box sx={{ p: 3 }}>
+          <Typography variant="h5" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 3 }}>
+            Reports
+          </Typography>
 
-      <Grid container spacing={3}>
-        {/* Report Generator */}
-        <Grid item xs={12} lg={4}>
-          <Card elevation={0} sx={{ border: '1px solid #e0e0e0', borderRadius: 1 }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 2 }}>
-                Generate New Report
-              </Typography>
-              
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" sx={{ color: '#757575', mb: 1, fontSize: 12 }}>
-                  Report Type
-                </Typography>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  value={reportType}
-                  onChange={(e) => setReportType(e.target.value)}
-                  sx={{
-                    '& .MuiOutlinedInput-root': {
-                      fontSize: 14,
-                      borderRadius: 1,
-                      '& fieldset': { borderColor: '#e0e0e0' },
-                      '&:hover fieldset': {
-                        borderColor: '#b0d1c7',
-                      },
-                      '&.Mui-focused fieldset': {
-                        borderColor: '#b0d1c7',
-                      },
-                    },
-                    '& .MuiInputLabel-root.Mui-focused': {
-                      color: '#b0d1c7',
-                    },
-                  }}
-                >
-                  <MenuItem value="summary">Issues Summary</MenuItem>
-                  <MenuItem value="analytics">Analytics Report</MenuItem>
-                  <MenuItem value="detailed">Detailed Export</MenuItem>
-                </TextField>
-              </Box>
+          <Grid container spacing={3}>
+            {/* Report Generation */}
+            <Grid item xs={12} lg={8}>
+              <Card elevation={0} sx={{ border: '1px solid #e0e0e0', borderRadius: 1 }}>
+                <CardContent sx={{ p: 3 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 3 }}>
+                    Generate New Report
+                  </Typography>
 
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="body2" sx={{ color: '#757575', mb: 1, fontSize: 12 }}>
-                  Date Range
-                </Typography>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  value={dateRange}
-                  onChange={(e) => setDateRange(e.target.value)}
-                  sx={{
-                    '& .MuiOutlinedInput-root': {
-                      fontSize: 14,
-                      borderRadius: 1,
-                      '& fieldset': { borderColor: '#e0e0e0' },
-                      '&:hover fieldset': {
-                        borderColor: '#b0d1c7',
-                      },
-                      '&.Mui-focused fieldset': {
-                        borderColor: '#b0d1c7',
-                      },
-                    },
-                    '& .MuiInputLabel-root.Mui-focused': {
-                      color: '#b0d1c7',
-                    },
-                  }}
-                >
-                  <MenuItem value="last-week">Last Week</MenuItem>
-                  <MenuItem value="last-month">Last Month</MenuItem>
-                  <MenuItem value="last-quarter">Last Quarter</MenuItem>
-                  <MenuItem value="custom">Custom Range</MenuItem>
-                </TextField>
-              </Box>
-
-              <Box sx={{ mb: 3 }}>
-                <Typography variant="body2" sx={{ color: '#757575', mb: 1, fontSize: 12 }}>
-                  Format
-                </Typography>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  value={format}
-                  onChange={(e) => setFormat(e.target.value)}
-                  sx={{
-                    '& .MuiOutlinedInput-root': {
-                      fontSize: 14,
-                      borderRadius: 1,
-                      '& fieldset': { borderColor: '#e0e0e0' },
-                      '&:hover fieldset': {
-                        borderColor: '#b0d1c7',
-                      },
-                      '&.Mui-focused fieldset': {
-                        borderColor: '#b0d1c7',
-                      },
-                    },
-                    '& .MuiInputLabel-root.Mui-focused': {
-                      color: '#b0d1c7',
-                    },
-                  }}
-                >
-                  <MenuItem value="pdf">PDF Document</MenuItem>
-                  <MenuItem value="excel">Excel Spreadsheet</MenuItem>
-                  <MenuItem value="csv">CSV File</MenuItem>
-                </TextField>
-              </Box>
-
-              <Button
-                fullWidth
-                variant="outlined"
-                startIcon={<Download />}
-                sx={{
-                  borderColor: '#e0e0e0',
-                  color: '#424242',
-                  '&:hover': {
-                    borderColor: '#bdbdbd',
-                    backgroundColor: '#fafafa',
-                  },
-                }}
-              >
-                Generate Report
-              </Button>
-            </CardContent>
-          </Card>
-
-          {/* Quick Stats */}
-          <Card elevation={0} sx={{ border: '1px solid #e0e0e0', borderRadius: 1, mt: 2 }}>
-            <CardContent sx={{ p: 3 }}>
-              <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 2 }}>
-                Report Statistics
-              </Typography>
-              
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1.5 }}>
-                <Typography variant="body2" sx={{ color: '#757575', fontSize: 12 }}>
-                  Total Reports
-                </Typography>
-                <Typography variant="body2" sx={{ color: '#1a1a1a', fontSize: 12, fontWeight: 500 }}>
-                  {mockReports.length}
-                </Typography>
-              </Box>
-              
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1.5 }}>
-                <Typography variant="body2" sx={{ color: '#757575', fontSize: 12 }}>
-                  This Week
-                </Typography>
-                <Typography variant="body2" sx={{ color: '#1a1a1a', fontSize: 12, fontWeight: 500 }}>
-                  2
-                </Typography>
-              </Box>
-              
-              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="body2" sx={{ color: '#757575', fontSize: 12 }}>
-                  Storage Used
-                </Typography>
-                <Typography variant="body2" sx={{ color: '#1a1a1a', fontSize: 12, fontWeight: 500 }}>
-                  20.4 MB
-                </Typography>
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        {/* Report History */}
-        <Grid item xs={12} lg={8}>
-          <Card elevation={0} sx={{ border: '1px solid #e0e0e0', borderRadius: 1 }}>
-            <CardContent sx={{ p: 0 }}>
-              <Box sx={{ p: 3, pb: 0 }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 2 }}>
-                  Recent Reports
-                </Typography>
-              </Box>
-              
-              <TableContainer>
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ color: '#757575', fontSize: 12, fontWeight: 500, borderBottom: '1px solid #e0e0e0' }}>
-                        Report
-                      </TableCell>
-                      <TableCell sx={{ color: '#757575', fontSize: 12, fontWeight: 500, borderBottom: '1px solid #e0e0e0' }}>
-                        Type
-                      </TableCell>
-                      <TableCell sx={{ color: '#757575', fontSize: 12, fontWeight: 500, borderBottom: '1px solid #e0e0e0' }}>
-                        Date Range
-                      </TableCell>
-                      <TableCell sx={{ color: '#757575', fontSize: 12, fontWeight: 500, borderBottom: '1px solid #e0e0e0' }}>
-                        Generated
-                      </TableCell>
-                      <TableCell sx={{ color: '#757575', fontSize: 12, fontWeight: 500, borderBottom: '1px solid #e0e0e0' }}>
-                        Status
-                      </TableCell>
-                      <TableCell sx={{ color: '#757575', fontSize: 12, fontWeight: 500, borderBottom: '1px solid #e0e0e0' }}>
-                        Size
-                      </TableCell>
-                      <TableCell sx={{ color: '#757575', fontSize: 12, fontWeight: 500, borderBottom: '1px solid #e0e0e0' }}>
-                        
-                      </TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {mockReports.map((report) => (
-                      <TableRow
-                        key={report.id}
-                        hover
-                        sx={{
-                          '&:hover': { backgroundColor: '#fafafa' },
-                        }}
+                  <Grid container spacing={2} sx={{ mb: 3 }}>
+                    <Grid item xs={12} sm={6}>
+                      <TextField
+                        select
+                        fullWidth
+                        label="Report Type"
+                        value={reportType}
+                        onChange={(e) => setReportType(e.target.value)}
+                        size="small"
                       >
-                        <TableCell sx={{ borderBottom: '1px solid #f0f0f0' }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            {getReportIcon(report.type)}
-                            <Box>
-                              <Typography variant="body2" sx={{ fontWeight: 500, color: '#1a1a1a', fontSize: 13 }}>
-                                {report.name}
-                              </Typography>
-                              <Typography variant="caption" sx={{ color: '#757575', fontSize: 11 }}>
-                                {report.id}
-                              </Typography>
-                            </Box>
-                          </Box>
-                        </TableCell>
-                        <TableCell sx={{ borderBottom: '1px solid #f0f0f0' }}>
-                          <Chip
-                            label={report.type}
-                            size="small"
-                            sx={{
-                              backgroundColor: '#f0f0f0',
-                              color: '#424242',
-                              fontSize: 11,
-                              height: 20,
-                              textTransform: 'capitalize',
-                            }}
-                          />
-                        </TableCell>
-                        <TableCell sx={{ borderBottom: '1px solid #f0f0f0' }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                            <CalendarToday sx={{ fontSize: 12, color: '#757575' }} />
-                            <Typography variant="caption" sx={{ color: '#424242', fontSize: 11 }}>
-                              {report.dateRange}
-                            </Typography>
-                          </Box>
-                        </TableCell>
-                        <TableCell sx={{ borderBottom: '1px solid #f0f0f0' }}>
-                          <Typography variant="caption" sx={{ color: '#757575', fontSize: 11 }}>
-                            {formatTimeAgo(report.generatedAt)}
-                          </Typography>
-                        </TableCell>
-                        <TableCell sx={{ borderBottom: '1px solid #f0f0f0' }}>
-                          <Box
-                            component="span"
-                            sx={{
-                              px: 1,
-                              py: 0.25,
-                              borderRadius: 0.5,
-                              fontSize: 11,
-                              fontWeight: 500,
-                              backgroundColor: '#f0f0f0',
-                              color: '#424242',
-                              border: '1px solid #e0e0e0',
-                              width: 85,
-                              textAlign: 'center',
-                              display: 'inline-block',
-                            }}
-                          >
-                            {report.status}
-                          </Box>
-                        </TableCell>
-                        <TableCell sx={{ borderBottom: '1px solid #f0f0f0' }}>
-                          <Typography variant="caption" sx={{ color: '#424242', fontSize: 11 }}>
-                            {report.fileSize}
-                          </Typography>
-                        </TableCell>
-                        <TableCell sx={{ borderBottom: '1px solid #f0f0f0' }}>
-                          <IconButton size="small" sx={{ color: '#757575' }}>
-                            <Download sx={{ fontSize: 16 }} />
-                          </IconButton>
-                          <IconButton size="small" sx={{ color: '#757575' }}>
-                            <MoreVert sx={{ fontSize: 16 }} />
-                          </IconButton>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </CardContent>
-          </Card>
-        </Grid>
-      </Grid>
-    </Box>
+                        <MenuItem value="all">All Issues</MenuItem>
+                        <MenuItem value="pending">Pending Issues</MenuItem>
+                        <MenuItem value="resolved">Resolved Issues</MenuItem>
+                        <MenuItem value="critical">Critical Issues</MenuItem>
+                      </TextField>
+                    </Grid>
+                    <Grid item xs={12} sm={6}>
+                      <TextField
+                        select
+                        fullWidth
+                        label="Date Range"
+                        value={dateRange}
+                        onChange={(e) => setDateRange(e.target.value)}
+                        size="small"
+                      >
+                        <MenuItem value="today">Today</MenuItem>
+                        <MenuItem value="week">Last 7 Days</MenuItem>
+                        <MenuItem value="month">Last Month</MenuItem>
+                        <MenuItem value="quarter">Last Quarter</MenuItem>
+                        <MenuItem value="year">Last Year</MenuItem>
+                      </TextField>
+                    </Grid>
+                    <Grid item xs={12} sm={4}>
+                      <TextField
+                        select
+                        fullWidth
+                        label="Category"
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                        size="small"
+                      >
+                        <MenuItem value="all">All Categories</MenuItem>
+                        <MenuItem value="Road">Road</MenuItem>
+                        <MenuItem value="Water">Water</MenuItem>
+                        <MenuItem value="Electricity">Electricity</MenuItem>
+                        <MenuItem value="Sanitation">Sanitation</MenuItem>
+                        <MenuItem value="Traffic">Traffic</MenuItem>
+                      </TextField>
+                    </Grid>
+                    <Grid item xs={12} sm={4}>
+                      <TextField
+                        select
+                        fullWidth
+                        label="Status"
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value)}
+                        size="small"
+                      >
+                        <MenuItem value="all">All Status</MenuItem>
+                        <MenuItem value="pending">Pending</MenuItem>
+                        <MenuItem value="in_progress">In Progress</MenuItem>
+                        <MenuItem value="resolved">Resolved</MenuItem>
+                      </TextField>
+                    </Grid>
+                    <Grid item xs={12} sm={4}>
+                      <TextField
+                        select
+                        fullWidth
+                        label="Priority"
+                        value={priority}
+                        onChange={(e) => setPriority(e.target.value)}
+                        size="small"
+                      >
+                        <MenuItem value="all">All Priorities</MenuItem>
+                        <MenuItem value="critical">Critical</MenuItem>
+                        <MenuItem value="high">High</MenuItem>
+                        <MenuItem value="medium">Medium</MenuItem>
+                        <MenuItem value="low">Low</MenuItem>
+                      </TextField>
+                    </Grid>
+                  </Grid>
+
+                  <Box sx={{ display: 'flex', gap: 2 }}>
+                    <Button
+                      variant="contained"
+                      startIcon={generating ? <CircularProgress size={20} color="inherit" /> : <PictureAsPdf />}
+                      onClick={() => handleGenerateReport('pdf')}
+                      disabled={generating}
+                      sx={{
+                        bgcolor: '#DC2626',
+                        '&:hover': { bgcolor: '#B91C1C' },
+                      }}
+                    >
+                      Generate PDF
+                    </Button>
+                    <Button
+                      variant="contained"
+                      startIcon={generating ? <CircularProgress size={20} color="inherit" /> : <TableChart />}
+                      onClick={() => handleGenerateReport('excel')}
+                      disabled={generating}
+                      sx={{
+                        bgcolor: '#059669',
+                        '&:hover': { bgcolor: '#047857' },
+                      }}
+                    >
+                      Generate Excel
+                    </Button>
+                    <Button
+                      variant="contained"
+                      startIcon={generating ? <CircularProgress size={20} color="inherit" /> : <Description />}
+                      onClick={() => handleGenerateReport('csv')}
+                      disabled={generating}
+                      sx={{
+                        bgcolor: '#7C3AED',
+                        '&:hover': { bgcolor: '#6D28D9' },
+                      }}
+                    >
+                      Generate CSV
+                    </Button>
+                  </Box>
+
+                  <Alert severity="info" sx={{ mt: 3 }}>
+                    Reports include comprehensive data based on your selected filters. PDF reports include charts and summaries, Excel reports include multiple sheets with detailed analysis, and CSV files provide raw data for custom analysis.
+                  </Alert>
+                </CardContent>
+              </Card>
+            </Grid>
+
+            {/* Quick Stats */}
+            <Grid item xs={12} lg={4}>
+              <Grid container spacing={2}>
+                <Grid item xs={12}>
+                  <Card elevation={0} sx={{ border: '1px solid #e0e0e0', borderRadius: 1 }}>
+                    <CardContent>
+                      <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+                        <FileDownload sx={{ color: '#757575', mr: 1 }} />
+                        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                          Export Formats
+                        </Typography>
+                      </Box>
+                      <Box sx={{ display: 'flex', gap: 1 }}>
+                        <Chip label="PDF" size="small" sx={{ bgcolor: '#FEE2E2', color: '#DC2626' }} />
+                        <Chip label="Excel" size="small" sx={{ bgcolor: '#D1FAE5', color: '#059669' }} />
+                        <Chip label="CSV" size="small" sx={{ bgcolor: '#EDE9FE', color: '#7C3AED' }} />
+                      </Box>
+                    </CardContent>
+                  </Card>
+                </Grid>
+                <Grid item xs={12}>
+                  <Card elevation={0} sx={{ border: '1px solid #e0e0e0', borderRadius: 1 }}>
+                    <CardContent>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 2 }}>
+                        Report Features
+                      </Typography>
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <Typography variant="caption" sx={{ color: '#757575' }}>
+                          • Real-time data from database
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: '#757575' }}>
+                          • Custom date range selection
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: '#757575' }}>
+                          • Filter by category & priority
+                        </Typography>
+                        <Typography variant="caption" sx={{ color: '#757575' }}>
+                          • Professional formatting
+                        </Typography>
+                      </Box>
+                    </CardContent>
+                  </Card>
+                </Grid>
+              </Grid>
+            </Grid>
+
+            {/* Recent Reports */}
+            <Grid item xs={12}>
+              <Card elevation={0} sx={{ border: '1px solid #e0e0e0', borderRadius: 1 }}>
+                <CardContent sx={{ p: 3 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 2 }}>
+                    Recent Reports
+                  </Typography>
+                  
+                  {recentReports.length > 0 ? (
+                    <TableContainer>
+                      <Table size="small">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Report Name</TableCell>
+                            <TableCell>Date Range</TableCell>
+                            <TableCell>Format</TableCell>
+                            <TableCell>Issues</TableCell>
+                            <TableCell>Generated</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {recentReports.map((report) => (
+                            <TableRow key={report.id}>
+                              <TableCell>
+                                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                  {report.name}
+                                </Typography>
+                              </TableCell>
+                              <TableCell>
+                                <Typography variant="caption" sx={{ color: '#757575' }}>
+                                  {report.dateRange}
+                                </Typography>
+                              </TableCell>
+                              <TableCell>
+                                <Chip 
+                                  label={report.format.toUpperCase()} 
+                                  size="small"
+                                  sx={{
+                                    bgcolor: report.format === 'pdf' ? '#FEE2E2' : 
+                                            report.format === 'excel' ? '#D1FAE5' : '#EDE9FE',
+                                    color: report.format === 'pdf' ? '#DC2626' : 
+                                          report.format === 'excel' ? '#059669' : '#7C3AED'
+                                  }}
+                                />
+                              </TableCell>
+                              <TableCell>{report.issueCount}</TableCell>
+                              <TableCell>
+                                <Typography variant="caption" sx={{ color: '#757575' }}>
+                                  {new Date(report.generatedAt).toLocaleString()}
+                                </Typography>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  ) : (
+                    <Box sx={{ py: 4, textAlign: 'center' }}>
+                      <Typography variant="body2" sx={{ color: '#9e9e9e' }}>
+                        No reports generated yet
+                      </Typography>
+                    </Box>
+                  )}
+                </CardContent>
+              </Card>
+            </Grid>
+          </Grid>
+        </Box>
+      </DashboardLayout>
+    </ProtectedRoute>
   );
 }

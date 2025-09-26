@@ -13,6 +13,7 @@ import {
   Alert,
   InputAdornment,
   IconButton,
+  Link,
 } from '@mui/material';
 import {
   Email,
@@ -20,17 +21,21 @@ import {
   Visibility,
   VisibilityOff,
   AdminPanelSettings,
+  PersonAdd,
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 
 export default function LoginPage() {
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, signup, resetPassword } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,15 +43,45 @@ export default function LoginPage() {
     setError('');
 
     try {
-      const success = await login(email, password);
-      if (success) {
-        toast.success('Login successful!');
-        router.push('/dashboard');
-      } else {
-        setError('Invalid email or password');
+      if (mode === 'login') {
+        const success = await login(email, password);
+        if (success) {
+          toast.success('Login successful!');
+          router.push('/dashboard');
+        } else {
+          setError('Invalid email or password');
+        }
+      } else if (mode === 'signup') {
+        if (password !== confirmPassword) {
+          setError('Passwords do not match');
+          setLoading(false);
+          return;
+        }
+        if (password.length < 6) {
+          setError('Password must be at least 6 characters');
+          setLoading(false);
+          return;
+        }
+        const success = await signup(email, password, name);
+        if (success) {
+          toast.success('Account created successfully!');
+          router.push('/dashboard');
+        } else {
+          setError('Signup failed. Please try again.');
+        }
+      } else if (mode === 'forgot') {
+        await resetPassword(email);
+        toast.success('Password reset email sent!');
+        setMode('login');
       }
-    } catch (error) {
-      setError('Login failed. Please try again.');
+    } catch (error: any) {
+      if (error?.message?.includes('already in use')) {
+        setError('This email is already registered');
+      } else if (error?.message?.includes('invalid-email')) {
+        setError('Invalid email address');
+      } else {
+        setError(mode === 'login' ? 'Login failed' : mode === 'signup' ? 'Signup failed' : 'Failed to send reset email');
+      }
     } finally {
       setLoading(false);
     }
@@ -92,12 +127,46 @@ export default function LoginPage() {
               NagarMitra Admin
             </Typography>
             <Typography variant="body2" sx={{ color: '#757575' }}>
-              Municipal Issue Management System
+              {mode === 'login' ? 'Sign in to your account' : mode === 'signup' ? 'Create a new account' : 'Reset your password'}
             </Typography>
           </Box>
 
-          {/* Login Form */}
+          {/* Auth Form */}
           <form onSubmit={handleSubmit}>
+            {mode === 'signup' && (
+              <Box sx={{ mb: 3 }}>
+                <TextField
+                  fullWidth
+                  label="Full Name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  variant="outlined"
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <PersonAdd sx={{ color: '#757575' }} />
+                      </InputAdornment>
+                    ),
+                  }}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: 2,
+                      '&:hover fieldset': {
+                        borderColor: '#b0d1c7',
+                      },
+                      '&.Mui-focused fieldset': {
+                        borderColor: '#b0d1c7',
+                      },
+                    },
+                    '& .MuiInputLabel-root.Mui-focused': {
+                      color: '#b0d1c7',
+                    },
+                  }}
+                />
+              </Box>
+            )}
             <Box sx={{ mb: 3 }}>
               <TextField
                 fullWidth
@@ -131,6 +200,7 @@ export default function LoginPage() {
               />
             </Box>
 
+            {mode !== 'forgot' && (
             <Box sx={{ mb: 3 }}>
               <TextField
                 fullWidth
@@ -174,6 +244,42 @@ export default function LoginPage() {
                 }}
               />
             </Box>
+            )}
+
+            {mode === 'signup' && (
+              <Box sx={{ mb: 3 }}>
+                <TextField
+                  fullWidth
+                  label="Confirm Password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  variant="outlined"
+                  InputProps={{
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <Lock sx={{ color: '#757575' }} />
+                      </InputAdornment>
+                    ),
+                  }}
+                  sx={{
+                    '& .MuiOutlinedInput-root': {
+                      borderRadius: 2,
+                      '&:hover fieldset': {
+                        borderColor: '#b0d1c7',
+                      },
+                      '&.Mui-focused fieldset': {
+                        borderColor: '#b0d1c7',
+                      },
+                    },
+                    '& .MuiInputLabel-root.Mui-focused': {
+                      color: '#b0d1c7',
+                    },
+                  }}
+                />
+              </Box>
+            )}
 
             {error && (
               <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
@@ -205,19 +311,110 @@ export default function LoginPage() {
                 },
               }}
             >
-              {loading ? 'Signing in...' : 'Sign In'}
+              {loading ? (
+                mode === 'login' ? 'Signing in...' : 
+                mode === 'signup' ? 'Creating account...' : 
+                'Sending reset email...'
+              ) : (
+                mode === 'login' ? 'Sign In' : 
+                mode === 'signup' ? 'Create Account' : 
+                'Send Reset Email'
+              )}
             </Button>
           </form>
 
-          {/* Demo Credentials */}
-          <Box sx={{ mt: 3, p: 2, backgroundColor: '#f8f9fa', borderRadius: 2 }}>
-            <Typography variant="caption" sx={{ color: '#757575', display: 'block', textAlign: 'center' }}>
-              Demo Credentials:
-            </Typography>
-            <Typography variant="caption" sx={{ color: '#1a1a1a', display: 'block', textAlign: 'center', mt: 0.5 }}>
-              Email: <strong>admin@civic.com</strong> • Password: <strong>admin123</strong>
-            </Typography>
+          {/* Links */}
+          <Box sx={{ mt: 3, textAlign: 'center' }}>
+            {mode === 'login' && (
+              <>
+                <Link
+                  component="button"
+                  variant="body2"
+                  onClick={() => {
+                    setMode('signup');
+                    setError('');
+                  }}
+                  sx={{ 
+                    color: '#b0d1c7',
+                    textDecoration: 'none',
+                    '&:hover': {
+                      textDecoration: 'underline',
+                    },
+                  }}
+                >
+                  Don't have an account? Sign Up
+                </Link>
+                <Typography variant="body2" sx={{ color: '#757575', mt: 1 }}>
+                  <Link
+                    component="button"
+                    onClick={() => {
+                      setMode('forgot');
+                      setError('');
+                    }}
+                    sx={{ 
+                      color: '#757575',
+                      textDecoration: 'none',
+                      '&:hover': {
+                        textDecoration: 'underline',
+                      },
+                    }}
+                  >
+                    Forgot Password?
+                  </Link>
+                </Typography>
+              </>
+            )}
+            {mode === 'signup' && (
+              <Link
+                component="button"
+                variant="body2"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                }}
+                sx={{ 
+                  color: '#b0d1c7',
+                  textDecoration: 'none',
+                  '&:hover': {
+                    textDecoration: 'underline',
+                  },
+                }}
+              >
+                Already have an account? Sign In
+              </Link>
+            )}
+            {mode === 'forgot' && (
+              <Link
+                component="button"
+                variant="body2"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                }}
+                sx={{ 
+                  color: '#b0d1c7',
+                  textDecoration: 'none',
+                  '&:hover': {
+                    textDecoration: 'underline',
+                  },
+                }}
+              >
+                Back to Sign In
+              </Link>
+            )}
           </Box>
+
+          {/* Demo Credentials - Only show on login */}
+          {mode === 'login' && (
+            <Box sx={{ mt: 3, p: 2, backgroundColor: '#f8f9fa', borderRadius: 2 }}>
+              <Typography variant="caption" sx={{ color: '#757575', display: 'block', textAlign: 'center' }}>
+                Demo Credentials:
+              </Typography>
+              <Typography variant="caption" sx={{ color: '#1a1a1a', display: 'block', textAlign: 'center', mt: 0.5 }}>
+                Email: <strong>admin@civic.com</strong> • Password: <strong>admin123</strong>
+              </Typography>
+            </Box>
+          )}
         </Paper>
       </Container>
     </Box>

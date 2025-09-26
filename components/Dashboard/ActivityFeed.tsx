@@ -111,8 +111,8 @@ export default function ActivityFeed({ activities}: ActivityFeedProps) {
         '&::-webkit-scrollbar': {
           display: 'none',
         },
-        '-ms-overflow-style': 'none',
-        'scrollbar-width': 'none',
+        msOverflowStyle: 'none' as any,
+        scrollbarWidth: 'none' as any,
       }}>
         {displayActivities.map((activity, index) => (
           <Box key={activity.id} sx={{ display: 'flex', mb: 3, alignItems: 'flex-start' }}>

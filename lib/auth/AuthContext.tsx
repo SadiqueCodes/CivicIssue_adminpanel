@@ -2,19 +2,23 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-
-interface User {
-  id: string;
-  email: string;
-  name: string;
-  role: string;
-}
+import { 
+  auth, 
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  sendPasswordResetEmail,
+  User
+} from '@/lib/firebase';
+import toast from 'react-hot-toast';
 
 interface AuthContextType {
   user: User | null;
   login: (email: string, password: string) => Promise<boolean>;
+  signup: (email: string, password: string, name: string) => Promise<boolean>;
   logout: () => void;
-  updateUser: (userData: Partial<User>) => void;
+  resetPassword: (email: string) => Promise<void>;
   isAuthenticated: boolean;
   loading: boolean;
 }
@@ -27,59 +31,90 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    // Check for stored auth token
-    const token = localStorage.getItem('auth_token');
-    const userData = localStorage.getItem('user_data');
-    
-    if (token && userData) {
-      setUser(JSON.parse(userData));
-    }
-    setLoading(false);
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        setUser(user);
+      } else {
+        setUser(null);
+      }
+      setLoading(false);
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const login = async (email: string, password: string): Promise<boolean> => {
     try {
-      // Demo authentication - replace with real API call
-      if (email === 'admin@civic.com' && password === 'admin123') {
-        const userData = {
-          id: '1',
-          email: 'admin@civic.com',
-          name: 'John Doe',
-          role: 'Administrator'
-        };
-
-        setUser(userData);
-        localStorage.setItem('auth_token', 'demo_token_123');
-        localStorage.setItem('user_data', JSON.stringify(userData));
+      const { user } = await signInWithEmailAndPassword(auth, email, password);
+      if (user) {
+        toast.success('Login successful!');
+        router.push('/dashboard');
         return true;
       }
       return false;
-    } catch (error) {
+    } catch (error: any) {
       console.error('Login error:', error);
+      toast.error(error.message || 'Login failed');
+      return false;
+    }
+  };
+
+  const signup = async (email: string, password: string, name: string): Promise<boolean> => {
+    try {
+      const { user } = await createUserWithEmailAndPassword(auth, email, password);
+      if (user) {
+        // Store user data in Supabase (optional - for user profiles)
+        try {
+          const { supabase } = await import('@/lib/supabase');
+          await supabase.from('users').insert({
+            uid: user.uid,
+            email: user.email,
+            display_name: name,
+            role: 'admin',
+            created_at: new Date().toISOString()
+          });
+        } catch (dbError) {
+          console.log('User profile creation error (non-critical):', dbError);
+        }
+        toast.success('Account created successfully!');
+        return true;
+      }
+      return false;
+    } catch (error: any) {
+      console.error('Signup error:', error);
+      toast.error(error.message || 'Signup failed');
       return false;
     }
   };
 
   const logout = () => {
-    setUser(null);
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('user_data');
-    router.push('/login');
+    signOut(auth).then(() => {
+      setUser(null);
+      toast.success('Logged out successfully');
+      router.push('/login');
+    }).catch((error) => {
+      console.error('Logout error:', error);
+      toast.error('Failed to logout');
+    });
   };
 
-  const updateUser = (userData: Partial<User>) => {
-    if (user) {
-      const updatedUser = { ...user, ...userData };
-      setUser(updatedUser);
-      localStorage.setItem('user_data', JSON.stringify(updatedUser));
+  const resetPassword = async (email: string) => {
+    try {
+      await sendPasswordResetEmail(auth, email);
+      toast.success('Password reset email sent!');
+    } catch (error: any) {
+      console.error('Password reset error:', error);
+      toast.error(error.message || 'Failed to send reset email');
+      throw error;
     }
   };
 
   const value = {
     user,
     login,
+    signup,
     logout,
-    updateUser,
+    resetPassword,
     isAuthenticated: !!user,
     loading,
   };

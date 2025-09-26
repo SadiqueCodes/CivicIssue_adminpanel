@@ -19,18 +19,24 @@ export default function PriorityQueue({ issues = [], onIssueSelect }: PriorityQu
       title: 'Major pothole causing accidents',
       address: 'Kanke Road, Ranchi',
       severity: 9.2,
+      priority: 'critical',
+      location: { lat: 23.3569, lng: 85.3342 },
     },
     {
       id: '2',
       title: 'Water pipe burst',
       address: 'Upper Bazaar, Ranchi',
       severity: 8.8,
+      priority: 'high',
+      location: { lat: 23.3551, lng: 85.3240 },
     },
     {
       id: '3',
       title: 'Traffic signal malfunction',
       address: 'Firayalal Chowk, Ranchi',
       severity: 8.5,
+      priority: 'high',
+      location: { lat: 23.3608, lng: 85.3330 },
     },
   ];
 
@@ -49,8 +55,8 @@ export default function PriorityQueue({ issues = [], onIssueSelect }: PriorityQu
         '&::-webkit-scrollbar': {
           display: 'none',
         },
-        '-ms-overflow-style': 'none',
-        'scrollbar-width': 'none',
+        msOverflowStyle: 'none' as any,
+        scrollbarWidth: 'none' as any,
       }}>
         <List sx={{ p: 0 }}>
         {displayIssues.slice(0, 5).map((issue) => (
