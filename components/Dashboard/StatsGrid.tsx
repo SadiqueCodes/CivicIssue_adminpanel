@@ -30,10 +30,16 @@ export default function StatsGrid({ stats: propStats, loading: propLoading }: St
   const [loading, setLoading] = useState(propLoading || false);
 
   useEffect(() => {
-    if (!propStats) {
+    if (propStats) {
+      setStats(propStats);
+    } else {
       loadStats();
     }
   }, [propStats]);
+
+  useEffect(() => {
+    setLoading(propLoading || false);
+  }, [propLoading]);
 
   const loadStats = async () => {
     try {
@@ -54,62 +60,62 @@ export default function StatsGrid({ stats: propStats, loading: propLoading }: St
   const statCards = [
     {
       title: 'Total Issues',
-      value: stats?.totalIssues || 1284,
+      value: stats?.totalIssues || 0,
       change: 12,
       changeLabel: 'vs last week',
       chartData: [
-        { name: 'Mon', value: 1100 },
-        { name: 'Tue', value: 1150 },
-        { name: 'Wed', value: 1200 },
-        { name: 'Thu', value: 1180 },
-        { name: 'Fri', value: 1220 },
-        { name: 'Sat', value: 1250 },
-        { name: 'Sun', value: 1284 },
+        { name: 'Mon', value: Math.max(0, (stats?.totalIssues || 0) - 6) },
+        { name: 'Tue', value: Math.max(0, (stats?.totalIssues || 0) - 5) },
+        { name: 'Wed', value: Math.max(0, (stats?.totalIssues || 0) - 4) },
+        { name: 'Thu', value: Math.max(0, (stats?.totalIssues || 0) - 3) },
+        { name: 'Fri', value: Math.max(0, (stats?.totalIssues || 0) - 2) },
+        { name: 'Sat', value: Math.max(0, (stats?.totalIssues || 0) - 1) },
+        { name: 'Sun', value: stats?.totalIssues || 0 },
       ],
     },
     {
       title: 'Resolved Today',
-      value: stats?.resolvedToday || 47,
+      value: stats?.resolvedToday || 0,
       change: 8,
       changeLabel: 'vs yesterday',
       chartData: [
-        { name: 'Mon', value: 35 },
-        { name: 'Tue', value: 42 },
-        { name: 'Wed', value: 38 },
-        { name: 'Thu', value: 45 },
-        { name: 'Fri', value: 41 },
-        { name: 'Sat', value: 43 },
-        { name: 'Sun', value: 47 },
+        { name: 'Mon', value: 0 },
+        { name: 'Tue', value: 0 },
+        { name: 'Wed', value: 0 },
+        { name: 'Thu', value: 0 },
+        { name: 'Fri', value: 0 },
+        { name: 'Sat', value: 0 },
+        { name: 'Sun', value: stats?.resolvedToday || 0 },
       ],
     },
     {
       title: 'In Progress',
-      value: stats?.inProgress || 126,
+      value: stats?.inProgress || 0,
       change: -3,
       changeLabel: 'vs last week',
       chartData: [
-        { name: 'Mon', value: 130 },
-        { name: 'Tue', value: 135 },
-        { name: 'Wed', value: 128 },
-        { name: 'Thu', value: 132 },
-        { name: 'Fri', value: 129 },
-        { name: 'Sat', value: 127 },
-        { name: 'Sun', value: 126 },
+        { name: 'Mon', value: Math.max(0, (stats?.inProgress || 0) - 1) },
+        { name: 'Tue', value: Math.max(0, (stats?.inProgress || 0) + 1) },
+        { name: 'Wed', value: Math.max(0, (stats?.inProgress || 0) - 2) },
+        { name: 'Thu', value: Math.max(0, (stats?.inProgress || 0)) },
+        { name: 'Fri', value: Math.max(0, (stats?.inProgress || 0) - 1) },
+        { name: 'Sat', value: Math.max(0, (stats?.inProgress || 0) - 1) },
+        { name: 'Sun', value: stats?.inProgress || 0 },
       ],
     },
     {
       title: 'Critical',
-      value: stats?.criticalIssues || 23,
+      value: stats?.criticalIssues || 0,
       change: 5,
       changeLabel: 'vs last week',
       chartData: [
-        { name: 'Mon', value: 18 },
-        { name: 'Tue', value: 20 },
-        { name: 'Wed', value: 19 },
-        { name: 'Thu', value: 21 },
-        { name: 'Fri', value: 22 },
-        { name: 'Sat', value: 21 },
-        { name: 'Sun', value: 23 },
+        { name: 'Mon', value: 0 },
+        { name: 'Tue', value: 0 },
+        { name: 'Wed', value: 0 },
+        { name: 'Thu', value: 0 },
+        { name: 'Fri', value: 0 },
+        { name: 'Sat', value: 0 },
+        { name: 'Sun', value: stats?.criticalIssues || 0 },
       ],
     },
   ];

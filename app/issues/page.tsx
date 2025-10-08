@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Box,
@@ -18,6 +18,7 @@ import {
   Tab,
   Avatar,
   Divider,
+  CircularProgress,
 } from '@mui/material';
 import {
   Search,
@@ -30,68 +31,70 @@ import {
   Warning,
   Error,
 } from '@mui/icons-material';
+import { supabase } from '@/lib/supabase';
 
 interface Issue {
   id: string;
   title: string;
   description: string;
   category: string;
-  priority: 'high' | 'medium' | 'low';
-  status: 'new' | 'in-progress' | 'resolved';
+  priority: 'high' | 'medium' | 'low' | 'critical';
+  status: 'pending' | 'in_progress' | 'resolved' | 'closed';
   location: string;
-  assignedTo?: string;
-  reportedBy: string;
-  reportedAt: Date;
+  latitude?: number;
+  longitude?: number;
+  assigned_to?: string;
+  user_name: string;
+  created_at: string;
   images?: string[];
 }
-
-const mockIssues: Issue[] = [
-  {
-    id: '#1284',
-    title: 'Large pothole causing traffic delays',
-    description: 'Major pothole on MG Road intersection causing significant traffic delays and potential vehicle damage.',
-    category: 'Road',
-    priority: 'high',
-    status: 'new',
-    location: 'Station Road, Ranchi',
-    reportedBy: 'Rajesh Kumar',
-    reportedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
-  },
-  {
-    id: '#1283',
-    title: 'Broken streetlight in residential area',
-    description: 'Streetlight has been non-functional for over a week, creating safety concerns for pedestrians.',
-    category: 'Lighting',
-    priority: 'medium',
-    status: 'in-progress',
-    location: 'Circular Road, Jamshedpur',
-    assignedTo: 'Team A',
-    reportedBy: 'Priya Singh',
-    reportedAt: new Date(Date.now() - 5 * 60 * 60 * 1000),
-  },
-  {
-    id: '#1282',
-    title: 'Overflowing trash bin in city center',
-    description: 'Public trash bin has been overflowing for several days, attracting pests and creating unsanitary conditions.',
-    category: 'Sanitation',
-    priority: 'low',
-    status: 'resolved',
-    location: 'Kadma, Jamshedpur',
-    assignedTo: 'Team C',
-    reportedBy: 'Amit Sharma',
-    reportedAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
-  },
-];
 
 export default function Issues() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState(0);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [issues, setIssues] = useState<Issue[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const filteredIssues = mockIssues.filter(issue => {
+  useEffect(() => {
+    loadIssues();
+  }, []);
+
+  const loadIssues = async () => {
+    try {
+      setLoading(true);
+      const { data, error } = await supabase
+        .from('issues')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      // Normalize issues to extract location fields from JSONB
+      const normalizedIssues = (data || []).map(issue => {
+        if (issue.location && typeof issue.location === 'object') {
+          return {
+            ...issue,
+            latitude: issue.location.latitude,
+            longitude: issue.location.longitude,
+            location: issue.location.address || 'Unknown location',
+          };
+        }
+        return issue;
+      });
+
+      setIssues(normalizedIssues);
+    } catch (error) {
+      console.error('Error loading issues:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredIssues = issues.filter(issue => {
     const matchesSearch = issue.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         issue.location.toLowerCase().includes(searchTerm.toLowerCase());
+                         (issue.location || '').toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = statusFilter === 'all' || issue.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
@@ -105,7 +108,8 @@ export default function Issues() {
     }
   };
 
-  const formatTimeAgo = (date: Date) => {
+  const formatTimeAgo = (dateString: string) => {
+    const date = new Date(dateString);
     const hours = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60));
     if (hours < 1) return 'Just now';
     if (hours < 24) return `${hours}h ago`;
@@ -113,11 +117,19 @@ export default function Issues() {
     return `${days}d ago`;
   };
 
+  if (loading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '400px' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
   return (
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h5" sx={{ fontWeight: 600, color: '#1a1a1a' }}>
-          Issues Management
+          Issues Management ({issues.length})
         </Typography>
         <Button
           variant="outlined"
@@ -193,9 +205,10 @@ export default function Issues() {
             }}
           >
             <MenuItem value="all">All Status</MenuItem>
-            <MenuItem value="new">New</MenuItem>
-            <MenuItem value="in-progress">In Progress</MenuItem>
+            <MenuItem value="pending">Pending</MenuItem>
+            <MenuItem value="in_progress">In Progress</MenuItem>
             <MenuItem value="resolved">Resolved</MenuItem>
+            <MenuItem value="closed">Closed</MenuItem>
           </TextField>
         </Grid>
       </Grid>
@@ -249,7 +262,7 @@ export default function Issues() {
                   <Box sx={{ flex: 1 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                       <Typography variant="body2" sx={{ color: '#757575', fontSize: 12 }}>
-                        {issue.id}
+                        #{issue.id.substring(0, 8)}
                       </Typography>
                       <Box
                         component="span"
@@ -282,7 +295,7 @@ export default function Issues() {
                           textTransform: 'capitalize',
                         }}
                       >
-                        {issue.status}
+                        {issue.status.replace('_', ' ')}
                       </Box>
                     </Box>
                     <Typography variant="h6" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 1, fontSize: 16 }}>
@@ -295,28 +308,28 @@ export default function Issues() {
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <LocationOn sx={{ fontSize: 14, color: '#757575' }} />
                         <Typography variant="caption" sx={{ color: '#757575' }}>
-                          {issue.location}
+                          {issue.location || 'Location not available'}
                         </Typography>
                       </Box>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <Schedule sx={{ fontSize: 14, color: '#757575' }} />
                         <Typography variant="caption" sx={{ color: '#757575' }}>
-                          {formatTimeAgo(issue.reportedAt)}
+                          {formatTimeAgo(issue.created_at)}
                         </Typography>
                       </Box>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <Person sx={{ fontSize: 14, color: '#757575' }} />
                         <Typography variant="caption" sx={{ color: '#757575' }}>
-                          {issue.reportedBy}
+                          {issue.user_name}
                         </Typography>
                       </Box>
-                      {issue.assignedTo && (
+                      {issue.assigned_to && (
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           <Avatar sx={{ width: 16, height: 16, backgroundColor: '#e0e0e0', fontSize: 10 }}>
                             A
                           </Avatar>
                           <Typography variant="caption" sx={{ color: '#757575' }}>
-                            {issue.assignedTo}
+                            {issue.assigned_to}
                           </Typography>
                         </Box>
                       )}

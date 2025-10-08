@@ -26,6 +26,7 @@ import {
   Alert,
   ImageList,
   ImageListItem,
+  CircularProgress,
 } from '@mui/material';
 import {
   ArrowBack,
@@ -40,6 +41,8 @@ import {
   Error,
   Notifications,
 } from '@mui/icons-material';
+import { supabase } from '@/lib/supabase';
+import { notificationService } from '@/lib/services/notificationService';
 
 interface Issue {
   id: string;
@@ -48,13 +51,12 @@ interface Issue {
   category: string;
   priority: 'high' | 'medium' | 'low';
   status: 'new' | 'in-progress' | 'resolved';
-  location: {
-    latitude: number;
-    longitude: number;
-    address: string;
-  };
+  location: string;
+  latitude: number;
+  longitude: number;
   images?: string[];
   reportedBy: string;
+  userId?: string; // User ID of the reporter
   reportedAt: Date;
   assignedTo?: string;
   estimatedResolution?: Date;
@@ -74,43 +76,87 @@ const availableTeams = [
   { id: 'team-e', name: 'Team E - Water & Drainage', department: 'Water Works' },
 ];
 
-const mockIssue: Issue = {
-  id: '#1284',
-  title: 'Large pothole causing traffic delays',
-  description: 'Major pothole on MG Road intersection causing significant traffic delays and potential vehicle damage. The pothole is approximately 3 feet wide and 6 inches deep, located near the traffic signal. Multiple vehicles have reported tire damage.',
-  category: 'Roads & Traffic',
-  priority: 'high',
-  status: 'new',
-  location: {
-    latitude: 23.3441,
-    longitude: 85.3096,
-    address: 'Station Road, Ranchi, Jharkhand 834001'
-  },
-  images: [
-    '/api/placeholder/400/300',
-    '/api/placeholder/400/300',
-  ],
-  reportedBy: 'Rajesh Kumar',
-  reportedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
-  updates: [
-    {
-      id: '1',
-      message: 'Issue reported and under review',
-      timestamp: new Date(Date.now() - 2 * 60 * 60 * 1000),
-      author: 'System'
-    }
-  ]
-};
-
 export default function IssueDetail() {
   const params = useParams();
   const router = useRouter();
-  const [issue, setIssue] = useState<Issue>(mockIssue);
+  const [issue, setIssue] = useState<Issue | null>(null);
+  const [loading, setLoading] = useState(true);
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   const [selectedTeam, setSelectedTeam] = useState('');
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
   const [updateMessage, setUpdateMessage] = useState('');
   const [notificationSent, setNotificationSent] = useState(false);
+
+  useEffect(() => {
+    if (params.id) {
+      loadIssue();
+    }
+  }, [params.id]);
+
+  const loadIssue = async () => {
+    try {
+      setLoading(true);
+      const { data: issueData, error } = await supabase
+        .from('issues')
+        .select('*')
+        .eq('id', params.id)
+        .single();
+
+      if (error) {
+        console.error('Error loading issue:', error);
+        return;
+      }
+
+      if (issueData) {
+        // Extract location from JSONB if it's an object
+        let locationStr = 'Unknown location';
+        let lat = 0;
+        let lng = 0;
+
+        if (issueData.location && typeof issueData.location === 'object') {
+          locationStr = issueData.location.address || 'Unknown location';
+          lat = parseFloat(issueData.location.latitude) || 0;
+          lng = parseFloat(issueData.location.longitude) || 0;
+        } else if (typeof issueData.location === 'string') {
+          locationStr = issueData.location;
+          lat = parseFloat(issueData.latitude) || 0;
+          lng = parseFloat(issueData.longitude) || 0;
+        }
+
+        // Transform Supabase data to Issue type
+        const transformedIssue: Issue = {
+          id: issueData.id,
+          title: issueData.title || 'Untitled Issue',
+          description: issueData.description || 'No description provided',
+          category: issueData.category || 'General',
+          priority: (issueData.priority || 'medium') as 'high' | 'medium' | 'low',
+          status: (issueData.status || 'new') as 'new' | 'in-progress' | 'resolved',
+          location: locationStr,
+          latitude: lat,
+          longitude: lng,
+          images: Array.isArray(issueData.images) ? issueData.images : [],
+          reportedBy: issueData.user_name || 'Anonymous',
+          userId: issueData.user_id || undefined,
+          reportedAt: new Date(issueData.created_at),
+          assignedTo: issueData.assigned_to || undefined,
+          updates: [
+            {
+              id: '1',
+              message: 'Issue reported and under review',
+              timestamp: new Date(issueData.created_at),
+              author: 'System'
+            }
+          ]
+        };
+
+        setIssue(transformedIssue);
+      }
+    } catch (error) {
+      console.error('Error loading issue:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
@@ -130,10 +176,36 @@ export default function IssueDetail() {
     }
   };
 
-  const handleAssignTeam = () => {
-    if (selectedTeam) {
+  const handleAssignTeam = async () => {
+    if (selectedTeam && issue) {
       const team = availableTeams.find(t => t.id === selectedTeam);
-      setIssue(prev => ({
+
+      // Update in Supabase
+      const { error } = await supabase
+        .from('issues')
+        .update({
+          assigned_to: team?.name || '',
+          status: 'in-progress'
+        })
+        .eq('id', issue.id);
+
+      if (error) {
+        console.error('Error assigning team:', error);
+        return;
+      }
+
+      // Create notification for the issue reporter
+      if (issue.userId) {
+        await notificationService.createNotification({
+          user_id: issue.userId,
+          type: 'assignment',
+          title: 'Issue Assigned',
+          message: `Your issue "${issue.title}" has been assigned to ${team?.name}`,
+          issue_id: issue.id,
+        });
+      }
+
+      setIssue(prev => prev ? ({
         ...prev,
         assignedTo: team?.name || '',
         status: 'in-progress',
@@ -146,7 +218,7 @@ export default function IssueDetail() {
             author: 'Admin'
           }
         ]
-      }));
+      }) : null);
       setAssignDialogOpen(false);
       setSelectedTeam('');
       setNotificationSent(true);
@@ -154,9 +226,22 @@ export default function IssueDetail() {
     }
   };
 
-  const handleAddUpdate = () => {
-    if (updateMessage.trim()) {
-      setIssue(prev => ({
+  const handleAddUpdate = async () => {
+    if (updateMessage.trim() && issue) {
+      // Update in Supabase (you could add an updates table, but for now just update status)
+      const { error } = await supabase
+        .from('issues')
+        .update({
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', issue.id);
+
+      if (error) {
+        console.error('Error adding update:', error);
+        return;
+      }
+
+      setIssue(prev => prev ? ({
         ...prev,
         updates: [
           ...prev.updates,
@@ -167,7 +252,7 @@ export default function IssueDetail() {
             author: 'Admin'
           }
         ]
-      }));
+      }) : null);
       setUpdateDialogOpen(false);
       setUpdateMessage('');
       setNotificationSent(true);
@@ -183,12 +268,41 @@ export default function IssueDetail() {
     return `${days}d ago`;
   };
 
+  if (loading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+        <CircularProgress sx={{ color: '#55a08c' }} />
+      </Box>
+    );
+  }
+
+  if (!issue) {
+    return (
+      <Box sx={{ p: 3 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
+          <IconButton
+            onClick={() => router.back()}
+            sx={{ mr: 2, color: '#757575' }}
+          >
+            <ArrowBack />
+          </IconButton>
+          <Typography variant="h5" sx={{ fontWeight: 600, color: '#1a1a1a' }}>
+            Issue Not Found
+          </Typography>
+        </Box>
+        <Alert severity="error">
+          The requested issue could not be found.
+        </Alert>
+      </Box>
+    );
+  }
+
   return (
     <Box sx={{ p: 3 }}>
       {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', mb: 3 }}>
-        <IconButton 
-          onClick={() => router.back()} 
+        <IconButton
+          onClick={() => router.back()}
           sx={{ mr: 2, color: '#757575' }}
         >
           <ArrowBack />
@@ -291,10 +405,10 @@ export default function IssueDetail() {
                         Location
                       </Typography>
                       <Typography variant="body2" sx={{ color: '#757575' }}>
-                        {issue.location.address}
+                        {issue.location}
                       </Typography>
                       <Typography variant="caption" sx={{ color: '#9e9e9e' }}>
-                        {issue.location.latitude}, {issue.location.longitude}
+                        {issue.latitude}, {issue.longitude}
                       </Typography>
                     </Box>
                   </Box>

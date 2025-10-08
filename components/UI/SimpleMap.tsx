@@ -133,12 +133,13 @@ export function SimpleMap({
     ];
 
     // Use real issues if available, otherwise use demo
-    const displayIssues = issues.length > 0 ? 
+    const displayIssues = issues.length > 0 ?
       issues.map(issue => ({
         ...issue,
-        lat: issue.location?.lat || issue.lat,
-        lng: issue.location?.lng || issue.lng,
-      })) : demoIssues;
+        lat: issue.location?.lat || issue.lat || issue.latitude || 0,
+        lng: issue.location?.lng || issue.lng || issue.longitude || 0,
+        address: issue.address || issue.location || 'Unknown location',
+      })).filter(issue => issue.lat && issue.lng) : demoIssues;
 
     // Add markers
     displayIssues.forEach((issue) => {

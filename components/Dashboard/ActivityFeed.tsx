@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import {
   Box,
   Paper,
@@ -28,75 +29,103 @@ import {
 
 interface Activity {
   id: string;
-  type: 'issue_created' | 'issue_assigned' | 'issue_resolved' | 'team_dispatched';
+  type: string;
   title: string;
   description: string;
-  timestamp: Date | string;
-  icon: React.ReactNode;
-  color: 'success' | 'warning' | 'info' | 'error';
+  time?: string;
+  timestamp?: Date | string;
+  user?: string;
+  icon?: string | React.ReactNode;
+  color?: string | 'success' | 'warning' | 'info' | 'error';
+  issue_id?: string;
 }
 
 interface ActivityFeedProps {
   activities?: Activity[];
 }
 
-export default function ActivityFeed({ activities}: ActivityFeedProps) {
-  const demoActivities: Activity[] = [
-    {
-      id: '1',
-      type: 'issue_resolved',
-      title: 'Issue Resolved',
-      description: 'Pothole on Main Road Ranchi has been fixed by Ranchi Municipal Team',
-      timestamp: '30m ago',
-      icon: <CheckCircle fontSize="small" />,
-      color: 'success',
-    },
-    {
-      id: '2',
-      type: 'team_dispatched',
-      title: 'Team Dispatched',
-      description: 'Municipal team dispatched to water pipe leak in Lalpur, Ranchi',
-      timestamp: '1h ago',
-      icon: <Build fontSize="small" />,
-      color: 'info',
-    },
-    {
-      id: '3',
-      type: 'issue_created',
-      title: 'New Critical Issue',
-      description: 'Traffic signal malfunction reported at Albert Ekka Chowk, Ranchi',
-      timestamp: '1h ago',
-      icon: <Warning fontSize="small" />,
-      color: 'error',
-    },
-    {
-      id: '4',
-      type: 'issue_assigned',
-      title: 'Issue Assigned',
-      description: 'Street cleaning work assigned to Dhanbad Municipal Corporation Team',
-      timestamp: '2h ago',
-      icon: <Assignment fontSize="small" />,
-      color: 'warning',
-    },
-  ];
+export default function ActivityFeed({ activities = []}: ActivityFeedProps) {
+  const router = useRouter();
+  const displayActivities = activities;
 
-  // Always use demo activities for now to avoid rendering issues
-  const displayActivities = demoActivities;
+  const handleActivityClick = (activity: Activity) => {
+    // Extract issue ID from activity.id or use issue_id if available
+    let issueId = activity.issue_id;
 
-  const formatTime = (date: Date | string) => {
+    // If activity.id is in format "issue-{id}", extract the id
+    if (!issueId && activity.id.startsWith('issue-')) {
+      issueId = activity.id.replace('issue-', '');
+    }
+
+    // Navigate to issue details if we have an ID
+    if (issueId) {
+      router.push(`/issues/${issueId}`);
+    }
+  };
+
+  // Get icon based on icon string or return the ReactNode
+  const getIcon = (iconProp?: string | React.ReactNode) => {
+    if (!iconProp) return null;
+    if (typeof iconProp !== 'string') return iconProp;
+
+    switch (iconProp) {
+      case 'report':
+        return <Assignment sx={{ fontSize: 14 }} />;
+      case 'comment':
+        return <Warning sx={{ fontSize: 14 }} />;
+      case 'check':
+        return <CheckCircle sx={{ fontSize: 14 }} />;
+      case 'person':
+        return <Person sx={{ fontSize: 14 }} />;
+      case 'build':
+        return <Build sx={{ fontSize: 14 }} />;
+      default:
+        return <Assignment sx={{ fontSize: 14 }} />;
+    }
+  };
+
+  // Get color - convert hex to MaterialUI color names
+  const getColor = (colorProp?: string) => {
+    if (!colorProp) return '#b0d1c7';
+    if (colorProp.startsWith('#')) return colorProp;
+
+    switch (colorProp) {
+      case 'success':
+        return '#4caf50';
+      case 'warning':
+        return '#ff9800';
+      case 'error':
+        return '#f44336';
+      case 'info':
+        return '#b0d1c7';
+      default:
+        return colorProp;
+    }
+  };
+
+  const formatTime = (date: Date | string | undefined) => {
+    // Handle undefined/null
+    if (!date) return 'Recently';
+
     // If it's already a formatted string, return it
     if (typeof date === 'string' && date.includes('ago')) {
       return date;
     }
-    
-    // Otherwise, format the date
-    const dateObj = typeof date === 'string' ? new Date(date) : date;
-    const minutes = Math.floor((Date.now() - dateObj.getTime()) / (1000 * 60));
-    if (minutes < 1) return 'Just now';
-    if (minutes < 60) return `${minutes}m ago`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h ago`;
-    return `${Math.floor(hours / 24)}d ago`;
+
+    try {
+      // Otherwise, format the date
+      const dateObj = typeof date === 'string' ? new Date(date) : date;
+      if (!dateObj || isNaN(dateObj.getTime())) return 'Recently';
+
+      const minutes = Math.floor((Date.now() - dateObj.getTime()) / (1000 * 60));
+      if (minutes < 1) return 'Just now';
+      if (minutes < 60) return `${minutes}m ago`;
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return `${hours}h ago`;
+      return `${Math.floor(hours / 24)}d ago`;
+    } catch (error) {
+      return 'Recently';
+    }
   };
 
   return (
@@ -115,7 +144,24 @@ export default function ActivityFeed({ activities}: ActivityFeedProps) {
         scrollbarWidth: 'none' as any,
       }}>
         {displayActivities.map((activity, index) => (
-          <Box key={activity.id} sx={{ display: 'flex', mb: 3, alignItems: 'flex-start' }}>
+          <Box
+            key={activity.id}
+            sx={{
+              display: 'flex',
+              mb: 3,
+              alignItems: 'flex-start',
+              cursor: 'pointer',
+              borderRadius: 1,
+              p: 1,
+              ml: -1,
+              mr: -1,
+              transition: 'background-color 0.2s',
+              '&:hover': {
+                backgroundColor: '#fafafa',
+              },
+            }}
+            onClick={() => handleActivityClick(activity)}
+          >
             {/* Left side - Dot and Line */}
             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mr: 2 }}>
               <Box
@@ -123,24 +169,18 @@ export default function ActivityFeed({ activities}: ActivityFeedProps) {
                   width: 24,
                   height: 24,
                   borderRadius: '50%',
-                  border: `2px solid ${
-                    activity.color === 'success' ? '#4caf50' :
-                    activity.color === 'warning' ? '#ff9800' :
-                    activity.color === 'error' ? '#f44336' : '#b0d1c7'
-                  }`,
+                  border: `2px solid ${getColor(activity.color)}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: 'white',
-                  color: activity.color === 'success' ? '#4caf50' :
-                    activity.color === 'warning' ? '#ff9800' :
-                    activity.color === 'error' ? '#f44336' : '#b0d1c7',
+                  color: getColor(activity.color),
                   '& svg': {
                     fontSize: 14
                   }
                 }}
               >
-                {activity.icon}
+                {getIcon(activity.icon)}
               </Box>
               {index < displayActivities.length - 1 && (
                 <Box
@@ -178,14 +218,14 @@ export default function ActivityFeed({ activities}: ActivityFeedProps) {
               >
                 {activity.description}
               </Typography>
-              <Typography 
-                variant="caption" 
-                sx={{ 
+              <Typography
+                variant="caption"
+                sx={{
                   color: '#9e9e9e',
                   fontSize: 12,
                 }}
               >
-                {formatTime(activity.timestamp)}
+                {formatTime(activity.time || activity.timestamp)}
               </Typography>
             </Box>
           </Box>

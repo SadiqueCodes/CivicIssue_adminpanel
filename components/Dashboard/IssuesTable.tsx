@@ -47,47 +47,10 @@ export default function IssuesTable({ issues: propIssues = [], onIssueSelect, lo
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [searchTerm, setSearchTerm] = useState('');
-  const [issues, setIssues] = useState(propIssues);
-  const [loading, setLoading] = useState(propLoading || false);
 
-  useEffect(() => {
-    if (!propIssues.length) {
-      loadIssues();
-    }
-  }, [propIssues]);
-
-  const loadIssues = async () => {
-    try {
-      setLoading(true);
-      const response = await AdminApiService.getIssues({
-        page: page + 1,
-        limit: rowsPerPage,
-        search: searchTerm || undefined,
-      });
-      
-      // Transform backend data to component format
-      const transformedIssues = response.issues.map((issue: any) => ({
-        id: issue.id,
-        title: issue.title,
-        category: issue.category,
-        location: {
-          lat: issue.latitude,
-          lng: issue.longitude,
-        },
-        address: issue.address,
-        priority: issue.priority,
-        status: issue.status,
-        assignedTo: issue.assignee?.name,
-        reportedAt: new Date(issue.createdAt),
-      }));
-      
-      setIssues(transformedIssues);
-    } catch (error) {
-      console.error('Failed to load issues:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Use issues from props directly (already normalized)
+  const issues = propIssues;
+  const loading = propLoading || false;
 
   const demoIssues: Issue[] = [
     {
@@ -147,22 +110,29 @@ export default function IssuesTable({ issues: propIssues = [], onIssueSelect, lo
     },
   ];
 
-  const displayIssues = issues && issues.length > 0 ? issues : demoIssues;
-  const filteredIssues = displayIssues.filter(issue => {
+  const filteredIssues = (issues || []).filter(issue => {
+    const location = issue.address || issue.location || '';
     const matchesSearch = issue.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         issue.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         issue.address.toLowerCase().includes(searchTerm.toLowerCase());
+                         (issue.category || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         location.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesSearch;
   });
 
-  const formatTimeAgo = (date: Date | string) => {
-    const dateObj = typeof date === 'string' ? new Date(date) : date;
-    const hours = Math.floor((Date.now() - dateObj.getTime()) / (1000 * 60 * 60));
-    if (hours < 1) return 'Just now';
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    if (days === 1) return '1d ago';
-    return `${days}d ago`;
+  const formatTimeAgo = (date: Date | string | undefined) => {
+    if (!date) return 'Recently';
+    try {
+      const dateObj = typeof date === 'string' ? new Date(date) : date;
+      if (!dateObj || isNaN(dateObj.getTime())) return 'Recently';
+
+      const hours = Math.floor((Date.now() - dateObj.getTime()) / (1000 * 60 * 60));
+      if (hours < 1) return 'Just now';
+      if (hours < 24) return `${hours}h ago`;
+      const days = Math.floor(hours / 24);
+      if (days === 1) return '1d ago';
+      return `${days}d ago`;
+    } catch (error) {
+      return 'Recently';
+    }
   };
 
   return (
@@ -267,7 +237,7 @@ export default function IssuesTable({ issues: propIssues = [], onIssueSelect, lo
                     {issue.title}
                   </TableCell>
                   <TableCell sx={{ fontSize: 13, color: '#424242', borderBottom: '1px solid #f0f0f0' }}>
-                    {issue.address}
+                    {issue.address || issue.location || 'N/A'}
                   </TableCell>
                   <TableCell sx={{ fontSize: 13, borderBottom: '1px solid #f0f0f0' }}>
                     <Box
@@ -294,7 +264,7 @@ export default function IssuesTable({ issues: propIssues = [], onIssueSelect, lo
                     {issue.assignedTo || '-'}
                   </TableCell>
                   <TableCell sx={{ fontSize: 13, color: '#757575', borderBottom: '1px solid #f0f0f0' }}>
-                    {formatTimeAgo(issue.reportedAt)}
+                    {formatTimeAgo(issue.reportedAt || issue.created_at)}
                   </TableCell>
                   <TableCell sx={{ borderBottom: '1px solid #f0f0f0' }}>
                     <IconButton size="small" sx={{ color: '#757575' }}>

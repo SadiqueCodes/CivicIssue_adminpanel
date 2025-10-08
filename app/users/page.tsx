@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import AddUserModal from '@/components/Users/AddUserModal';
 import toast from 'react-hot-toast';
+import { supabase } from '@/lib/supabase';
 import {
   Box,
   Typography,
@@ -24,6 +25,7 @@ import {
   TableRow,
   TablePagination,
   Menu,
+  CircularProgress,
 } from '@mui/material';
 import {
   Search,
@@ -48,61 +50,68 @@ interface User {
   avatar?: string;
 }
 
-const mockUsers: User[] = [
-  {
-    id: '1',
-    name: 'Rajesh Kumar',
-    email: 'rajesh.kumar@gmail.com',
-    phone: '+91 98765-43210',
-    role: 'citizen',
-    status: 'active',
-    issuesReported: 12,
-    joinedAt: new Date('2023-01-15'),
-    location: 'Hinoo, Ranchi',
-  },
-  {
-    id: '2',
-    name: 'Priya Sharma',
-    email: 'priya.sharma@jharkhandgov.in',
-    phone: '+91 98765-43211',
-    role: 'staff',
-    status: 'active',
-    issuesReported: 0,
-    joinedAt: new Date('2022-06-20'),
-    location: 'Project Building, Ranchi',
-  },
-  {
-    id: '3',
-    name: 'Amit Kumar Singh',
-    email: 'amit.singh@yahoo.in',
-    role: 'citizen',
-    status: 'inactive',
-    issuesReported: 3,
-    joinedAt: new Date('2023-03-10'),
-    location: 'Doranda, Ranchi',
-  },
-  {
-    id: '4',
-    name: 'Sunita Devi',
-    email: 'admin@jharkhandgov.in',
-    phone: '+91 98765-43212',
-    role: 'admin',
-    status: 'active',
-    issuesReported: 0,
-    joinedAt: new Date('2022-01-01'),
-    location: 'Ranchi Municipal Corporation',
-  },
-];
-
 export default function Users() {
   const [addUserModalOpen, setAddUserModalOpen] = useState(false);
-  const [users, setUsers] = useState(mockUsers);
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadUsers();
+  }, []);
+
+  const loadUsers = async () => {
+    try {
+      setLoading(true);
+
+      // Get all users from the users table
+      const { data: usersData, error: usersError } = await supabase
+        .from('users')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (usersError) throw usersError;
+
+      // Get issue counts for each user
+      const { data: issues, error: issuesError } = await supabase
+        .from('issues')
+        .select('user_id');
+
+      if (issuesError) throw issuesError;
+
+      // Count issues per user
+      const issueCountMap = new Map<string, number>();
+      issues?.forEach((issue: any) => {
+        const count = issueCountMap.get(issue.user_id) || 0;
+        issueCountMap.set(issue.user_id, count + 1);
+      });
+
+      // Map users with their issue counts
+      const mappedUsers: User[] = usersData?.map((user: any) => ({
+        id: user.user_id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role as 'admin' | 'staff' | 'citizen',
+        status: user.status as 'active' | 'inactive',
+        issuesReported: issueCountMap.get(user.user_id) || 0,
+        joinedAt: new Date(user.created_at),
+        location: user.location,
+        avatar: user.avatar,
+      })) || [];
+
+      setUsers(mappedUsers);
+    } catch (error) {
+      console.error('Error loading users:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const filteredUsers = users.filter(user => {
     const matchesSearch = user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -146,11 +155,19 @@ export default function Users() {
     });
   };
 
+  if (loading) {
+    return (
+      <Box sx={{ p: 3, display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '400px' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
   return (
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h5" sx={{ fontWeight: 600, color: '#1a1a1a' }}>
-          Users Management
+          Users Management ({users.length})
         </Typography>
         <Button
           variant="outlined"

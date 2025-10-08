@@ -1,13 +1,7 @@
 import jsPDF from 'jspdf';
-import 'jspdf-autotable';
+import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { supabase } from './supabase';
-
-declare module 'jspdf' {
-  interface jsPDF {
-    autoTable: (options: any) => jsPDF;
-  }
-}
 
 interface ReportData {
   issues?: any[];
@@ -25,20 +19,36 @@ export async function generatePDFReport(data: ReportData) {
     day: 'numeric'
   });
 
-  // Header
-  pdf.setFontSize(24);
-  pdf.setTextColor(31, 41, 55);
-  pdf.text('CivicIssue Report', 105, 20, { align: 'center' });
+  // Header with colored background
+  pdf.setFillColor(176, 209, 199); // Brand green color
+  pdf.rect(0, 0, 210, 45, 'F');
 
-  // Report metadata
-  pdf.setFontSize(10);
+  // Logo/Title
+  pdf.setFontSize(28);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('NagarMitra', 105, 20, { align: 'center' });
+
+  pdf.setFontSize(16);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text('Civic Issue Management Report', 105, 30, { align: 'center' });
+
+  // Report metadata in white box
+  pdf.setFillColor(255, 255, 255);
+  pdf.setDrawColor(224, 224, 224);
+  pdf.roundedRect(15, 38, 180, 16, 2, 2, 'FD');
+
+  pdf.setFontSize(9);
   pdf.setTextColor(107, 114, 128);
-  pdf.text(`Generated on: ${currentDate}`, 105, 30, { align: 'center' });
-  
+  pdf.text(`Generated: ${currentDate}`, 20, 46);
+
   if (data.startDate || data.endDate) {
-    const dateRange = `${data.startDate ? data.startDate.toLocaleDateString() : 'All'} - ${data.endDate ? data.endDate.toLocaleDateString() : 'Present'}`;
-    pdf.text(`Date Range: ${dateRange}`, 105, 37, { align: 'center' });
+    const dateRange = `Period: ${data.startDate ? data.startDate.toLocaleDateString() : 'All'} - ${data.endDate ? data.endDate.toLocaleDateString() : 'Present'}`;
+    pdf.text(dateRange, 105, 46, { align: 'center' });
   }
+
+  pdf.setFontSize(8);
+  pdf.text('Status: Confidential', 190, 46, { align: 'right' });
 
   // Summary Statistics
   const issues = data.issues || [];
@@ -47,31 +57,95 @@ export async function generatePDFReport(data: ReportData) {
   const pendingIssues = issues.filter(i => i.status === 'pending').length;
   const inProgressIssues = issues.filter(i => i.status === 'in_progress').length;
   const criticalIssues = issues.filter(i => i.priority === 'critical').length;
+  const highIssues = issues.filter(i => i.priority === 'high').length;
 
-  pdf.setFontSize(14);
-  pdf.setTextColor(31, 41, 55);
-  pdf.text('Executive Summary', 14, 50);
+  // Section Title
+  pdf.setFontSize(16);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(66, 66, 66);
+  pdf.text('Executive Summary', 15, 65);
 
-  pdf.setFontSize(10);
-  pdf.setTextColor(75, 85, 99);
-  const summaryData = [
-    ['Total Issues', totalIssues.toString()],
-    ['Resolved', `${resolvedIssues} (${((resolvedIssues / totalIssues) * 100).toFixed(1)}%)`],
-    ['In Progress', `${inProgressIssues} (${((inProgressIssues / totalIssues) * 100).toFixed(1)}%)`],
-    ['Pending', `${pendingIssues} (${((pendingIssues / totalIssues) * 100).toFixed(1)}%)`],
-    ['Critical Priority', criticalIssues.toString()],
+  // Divider line
+  pdf.setDrawColor(176, 209, 199);
+  pdf.setLineWidth(0.5);
+  pdf.line(15, 68, 195, 68);
+
+  // Key Metrics Cards
+  const cardY = 75;
+  const cardWidth = 43;
+  const cardHeight = 25;
+  const cards = [
+    { label: 'Total Issues', value: totalIssues, color: [66, 66, 66] },
+    { label: 'Resolved', value: resolvedIssues, color: [76, 175, 80] },
+    { label: 'In Progress', value: inProgressIssues, color: [33, 150, 243] },
+    { label: 'Pending', value: pendingIssues, color: [255, 152, 0] },
   ];
 
-  pdf.autoTable({
-    startY: 55,
-    head: [['Metric', 'Value']],
+  cards.forEach((card, index) => {
+    const x = 15 + (index * (cardWidth + 3));
+
+    // Card background with gradient effect
+    pdf.setFillColor(card.color[0], card.color[1], card.color[2]);
+    pdf.setDrawColor(200, 200, 200);
+    pdf.roundedRect(x, cardY, cardWidth, cardHeight, 3, 3, 'FD');
+
+    // Value
+    pdf.setFontSize(20);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(255, 255, 255);
+    pdf.text(card.value.toString(), x + cardWidth / 2, cardY + 13, { align: 'center' });
+
+    // Label
+    pdf.setFontSize(8);
+    pdf.setFont('helvetica', 'normal');
+    pdf.text(card.label, x + cardWidth / 2, cardY + 20, { align: 'center' });
+  });
+
+  // Detailed metrics table
+  const summaryData = [
+    ['Total Issues', '100%', totalIssues.toString()],
+    ['Resolved Issues', `${((resolvedIssues / totalIssues) * 100).toFixed(1)}%`, resolvedIssues.toString()],
+    ['In Progress', `${((inProgressIssues / totalIssues) * 100).toFixed(1)}%`, inProgressIssues.toString()],
+    ['Pending', `${((pendingIssues / totalIssues) * 100).toFixed(1)}%`, pendingIssues.toString()],
+    ['Critical Priority', `${((criticalIssues / totalIssues) * 100).toFixed(1)}%`, criticalIssues.toString()],
+    ['High Priority', `${((highIssues / totalIssues) * 100).toFixed(1)}%`, highIssues.toString()],
+  ];
+
+  autoTable(pdf, {
+    startY: cardY + cardHeight + 10,
+    head: [['Metric', 'Percentage', 'Count']],
     body: summaryData,
-    theme: 'grid',
-    headStyles: { fillColor: [79, 70, 229] },
-    margin: { left: 14 },
+    theme: 'striped',
+    headStyles: {
+      fillColor: [176, 209, 199],
+      textColor: [255, 255, 255],
+      fontSize: 10,
+      fontStyle: 'bold',
+      valign: 'middle'
+    },
+    styles: {
+      fontSize: 9,
+      cellPadding: 5,
+      valign: 'middle'
+    },
+    alternateRowStyles: {
+      fillColor: [250, 250, 250]
+    },
+    margin: { left: 15, right: 15 },
     columnStyles: {
-      0: { cellWidth: 60 },
-      1: { cellWidth: 40 }
+      0: { cellWidth: 80, fontStyle: 'bold', halign: 'left', valign: 'middle' },
+      1: { cellWidth: 40, halign: 'center', valign: 'middle' },
+      2: { cellWidth: 40, halign: 'center', valign: 'middle' }
+    },
+    didParseCell: function(data) {
+      // Left-align the "Metric" header
+      if (data.column.index === 0 && data.cell.section === 'head') {
+        data.cell.styles.halign = 'left';
+      }
+      // Center-align "Percentage" and "Count" headers
+      if ((data.column.index === 1 || data.column.index === 2) && data.cell.section === 'head') {
+        data.cell.styles.halign = 'center';
+      }
     }
   });
 
@@ -81,67 +155,188 @@ export async function generatePDFReport(data: ReportData) {
     return acc;
   }, {});
 
-  const categoryData = Object.entries(categoryBreakdown).map(([cat, count]) => [
-    cat,
-    count.toString(),
-    `${((count as number / totalIssues) * 100).toFixed(1)}%`
-  ]);
+  const categoryData = Object.entries(categoryBreakdown)
+    .sort((a: any, b: any) => b[1] - a[1]) // Sort by count descending
+    .map(([cat, count]) => {
+      const percentage = ((count as number / totalIssues) * 100).toFixed(1);
+      return [
+        cat.charAt(0).toUpperCase() + cat.slice(1),
+        `${percentage}%`,
+        count.toString()
+      ];
+    });
 
-  pdf.setFontSize(14);
-  pdf.text('Issues by Category', 14, pdf.autoTable.previous.finalY + 15);
+  const finalY1 = (pdf as any).lastAutoTable.finalY;
 
-  pdf.autoTable({
-    startY: pdf.autoTable.previous.finalY + 20,
-    head: [['Category', 'Count', 'Percentage']],
+  // Section Title
+  pdf.setFontSize(16);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(66, 66, 66);
+  pdf.text('Category Breakdown', 15, finalY1 + 15);
+
+  // Divider line
+  pdf.setDrawColor(176, 209, 199);
+  pdf.setLineWidth(0.5);
+  pdf.line(15, finalY1 + 18, 195, finalY1 + 18);
+
+  autoTable(pdf, {
+    startY: finalY1 + 23,
+    head: [['Category', 'Percentage', 'Count']],
     body: categoryData,
-    theme: 'grid',
-    headStyles: { fillColor: [79, 70, 229] },
-    margin: { left: 14 }
+    theme: 'striped',
+    headStyles: {
+      fillColor: [176, 209, 199],
+      textColor: [255, 255, 255],
+      fontSize: 10,
+      fontStyle: 'bold',
+      valign: 'middle'
+    },
+    styles: {
+      fontSize: 9,
+      cellPadding: 5,
+      valign: 'middle'
+    },
+    alternateRowStyles: {
+      fillColor: [250, 250, 250]
+    },
+    margin: { left: 15, right: 15 },
+    columnStyles: {
+      0: { cellWidth: 80, fontStyle: 'bold', halign: 'left', valign: 'middle' },
+      1: { cellWidth: 40, halign: 'center', valign: 'middle' },
+      2: { cellWidth: 40, halign: 'center', valign: 'middle' }
+    },
+    didParseCell: function(data) {
+      // Left-align the "Category" header
+      if (data.column.index === 0 && data.cell.section === 'head') {
+        data.cell.styles.halign = 'left';
+      }
+      // Center-align "Percentage" and "Count" headers
+      if ((data.column.index === 1 || data.column.index === 2) && data.cell.section === 'head') {
+        data.cell.styles.halign = 'center';
+      }
+    }
   });
 
   // Detailed Issues Table
   pdf.addPage();
-  pdf.setFontSize(14);
-  pdf.text('Detailed Issues List', 14, 20);
 
-  const issueTableData = issues.slice(0, 50).map(issue => [
-    issue.id.substring(0, 8),
-    issue.title.substring(0, 30),
-    issue.category,
-    issue.priority,
-    issue.status,
-    new Date(issue.created_at).toLocaleDateString()
-  ]);
+  // Page header
+  pdf.setFillColor(176, 209, 199);
+  pdf.rect(0, 0, 210, 30, 'F');
 
-  pdf.autoTable({
-    startY: 25,
-    head: [['ID', 'Title', 'Category', 'Priority', 'Status', 'Created']],
+  pdf.setFontSize(18);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('Detailed Issues Registry', 105, 18, { align: 'center' });
+
+  const issueTableData = issues.slice(0, 100).map(issue => {
+    return [
+      issue.id.substring(0, 8) + '...',
+      issue.title.substring(0, 40) + (issue.title.length > 40 ? '...' : ''),
+      issue.category.charAt(0).toUpperCase() + issue.category.slice(1),
+      issue.priority.charAt(0).toUpperCase() + issue.priority.slice(1),
+      issue.status.replace('_', ' ').charAt(0).toUpperCase() + issue.status.replace('_', ' ').slice(1),
+      new Date(issue.created_at).toLocaleDateString()
+    ];
+  });
+
+  autoTable(pdf, {
+    startY: 40,
+    head: [['Issue ID', 'Title', 'Category', 'Priority', 'Status', 'Created']],
     body: issueTableData,
-    theme: 'striped',
-    headStyles: { fillColor: [79, 70, 229] },
-    margin: { left: 14 },
-    styles: { fontSize: 8, cellPadding: 2 },
+    theme: 'grid',
+    headStyles: {
+      fillColor: [66, 66, 66],
+      textColor: [255, 255, 255],
+      fontSize: 9,
+      fontStyle: 'bold',
+      halign: 'center',
+      valign: 'middle'
+    },
+    styles: {
+      fontSize: 8,
+      cellPadding: 3,
+      lineColor: [224, 224, 224],
+      lineWidth: 0.1,
+      valign: 'middle'
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252]
+    },
+    margin: { left: 10, right: 10 },
     columnStyles: {
-      0: { cellWidth: 20 },
-      1: { cellWidth: 60 },
-      2: { cellWidth: 30 },
-      3: { cellWidth: 25 },
-      4: { cellWidth: 25 },
-      5: { cellWidth: 25 }
+      0: { cellWidth: 22, halign: 'center', fontStyle: 'bold', valign: 'middle' },
+      1: { cellWidth: 70, halign: 'left', valign: 'middle' },
+      2: { cellWidth: 25, halign: 'center', valign: 'middle' },
+      3: { cellWidth: 28, halign: 'center', valign: 'middle' },
+      4: { cellWidth: 28, halign: 'center', valign: 'middle' },
+      5: { cellWidth: 22, halign: 'center', fontSize: 7, valign: 'middle' }
+    },
+    didParseCell: function(data) {
+      // Color code priority column
+      if (data.column.index === 3 && data.cell.section === 'body') {
+        const text = data.cell.text[0];
+        if (text.includes('Critical')) {
+          data.cell.styles.textColor = [220, 38, 38];
+          data.cell.styles.fontStyle = 'bold';
+        } else if (text.includes('High')) {
+          data.cell.styles.textColor = [234, 88, 12];
+        } else if (text.includes('Medium')) {
+          data.cell.styles.textColor = [245, 158, 11];
+        } else {
+          data.cell.styles.textColor = [34, 197, 94];
+        }
+      }
+      // Color code status column
+      if (data.column.index === 4 && data.cell.section === 'body') {
+        const text = data.cell.text[0];
+        if (text.includes('Resolved')) {
+          data.cell.styles.textColor = [34, 197, 94];
+          data.cell.styles.fontStyle = 'bold';
+        } else if (text.includes('In progress')) {
+          data.cell.styles.textColor = [59, 130, 246];
+        } else {
+          data.cell.styles.textColor = [156, 163, 175];
+        }
+      }
     }
   });
 
-  // Footer
+  // Footer on all pages
   const pageCount = pdf.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {
     pdf.setPage(i);
+
+    // Footer line
+    pdf.setDrawColor(176, 209, 199);
+    pdf.setLineWidth(0.5);
+    pdf.line(15, pdf.internal.pageSize.height - 20, 195, pdf.internal.pageSize.height - 20);
+
+    // Footer text
     pdf.setFontSize(8);
-    pdf.setTextColor(156, 163, 175);
+    pdf.setTextColor(107, 114, 128);
+    pdf.setFont('helvetica', 'normal');
+
     pdf.text(
-      `Page ${i} of ${pageCount} | CivicIssue Management System | Confidential`,
+      'NagarMitra | Civic Issue Management System',
+      15,
+      pdf.internal.pageSize.height - 12
+    );
+
+    pdf.text(
+      `Page ${i} of ${pageCount}`,
       105,
-      pdf.internal.pageSize.height - 10,
+      pdf.internal.pageSize.height - 12,
       { align: 'center' }
+    );
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(176, 209, 199);
+    pdf.text(
+      'CONFIDENTIAL',
+      195,
+      pdf.internal.pageSize.height - 12,
+      { align: 'right' }
     );
   }
 

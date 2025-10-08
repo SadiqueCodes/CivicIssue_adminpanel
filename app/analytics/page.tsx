@@ -3,8 +3,6 @@
 import { useEffect, useState } from 'react';
 import { Box, Typography, Grid, Card, CardContent, Skeleton } from '@mui/material';
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import DashboardLayout from '@/components/Layout/DashboardLayout';
-import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import { supabase } from '@/lib/supabase';
 
 export default function Analytics() {
@@ -143,14 +141,12 @@ export default function Analytics() {
   };
 
   return (
-    <ProtectedRoute>
-      <DashboardLayout>
-        <Box sx={{ p: 3 }}>
-          <Typography variant="h5" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 3 }}>
-            Analytics
-          </Typography>
+    <Box sx={{ p: 3 }}>
+      <Typography variant="h5" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 3 }}>
+        Analytics
+      </Typography>
 
-          <Grid container spacing={3}>
+      <Grid container spacing={3}>
             {/* Issues Over Time */}
             <Grid item xs={12} lg={8}>
               <Card elevation={0} sx={{ border: '1px solid #e0e0e0', borderRadius: 1 }}>
@@ -324,8 +320,6 @@ export default function Analytics() {
               </Card>
             </Grid>
           </Grid>
-        </Box>
-      </DashboardLayout>
-    </ProtectedRoute>
+    </Box>
   );
 }

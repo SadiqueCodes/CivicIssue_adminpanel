@@ -2,13 +2,14 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { 
-  auth, 
+import {
+  auth,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
   sendPasswordResetEmail,
+  updateProfile,
   User
 } from '@/lib/firebase';
 import toast from 'react-hot-toast';
@@ -19,6 +20,7 @@ interface AuthContextType {
   signup: (email: string, password: string, name: string) => Promise<boolean>;
   logout: () => void;
   resetPassword: (email: string) => Promise<void>;
+  updateUser: (data: { name?: string; email?: string }) => Promise<void>;
   isAuthenticated: boolean;
   loading: boolean;
 }
@@ -109,12 +111,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const updateUser = async (data: { name?: string; email?: string }) => {
+    try {
+      if (!auth.currentUser) {
+        throw new Error('No user logged in');
+      }
+
+      // Update display name in Firebase
+      if (data.name) {
+        await updateProfile(auth.currentUser, {
+          displayName: data.name,
+        });
+      }
+
+      // Refresh user object to get updated data
+      await auth.currentUser.reload();
+
+      // Force a new object to trigger React re-render
+      const updatedUser = auth.currentUser;
+      setUser({
+        uid: updatedUser.uid,
+        email: updatedUser.email,
+        displayName: updatedUser.displayName,
+        photoURL: updatedUser.photoURL,
+        emailVerified: updatedUser.emailVerified,
+        metadata: updatedUser.metadata,
+        providerData: updatedUser.providerData,
+        providerId: updatedUser.providerId,
+        refreshToken: updatedUser.refreshToken,
+        tenantId: updatedUser.tenantId,
+        delete: updatedUser.delete,
+        getIdToken: updatedUser.getIdToken,
+        getIdTokenResult: updatedUser.getIdTokenResult,
+        reload: updatedUser.reload,
+        toJSON: updatedUser.toJSON,
+        phoneNumber: updatedUser.phoneNumber,
+        isAnonymous: updatedUser.isAnonymous,
+      } as User);
+
+      toast.success('Profile updated successfully!');
+    } catch (error: any) {
+      console.error('Update user error:', error);
+      toast.error(error.message || 'Failed to update profile');
+      throw error;
+    }
+  };
+
   const value = {
     user,
     login,
     signup,
     logout,
     resetPassword,
+    updateUser,
     isAuthenticated: !!user,
     loading,
   };

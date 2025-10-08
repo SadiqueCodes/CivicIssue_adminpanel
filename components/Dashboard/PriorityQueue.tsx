@@ -13,35 +13,7 @@ interface PriorityQueueProps {
 }
 
 export default function PriorityQueue({ issues = [], onIssueSelect }: PriorityQueueProps) {
-  const demoIssues = [
-    {
-      id: '1',
-      title: 'Major pothole causing accidents',
-      address: 'Kanke Road, Ranchi',
-      severity: 9.2,
-      priority: 'critical',
-      location: { lat: 23.3569, lng: 85.3342 },
-    },
-    {
-      id: '2',
-      title: 'Water pipe burst',
-      address: 'Upper Bazaar, Ranchi',
-      severity: 8.8,
-      priority: 'high',
-      location: { lat: 23.3551, lng: 85.3240 },
-    },
-    {
-      id: '3',
-      title: 'Traffic signal malfunction',
-      address: 'Firayalal Chowk, Ranchi',
-      severity: 8.5,
-      priority: 'high',
-      location: { lat: 23.3608, lng: 85.3330 },
-    },
-  ];
-
-  // Always use demo issues for now to avoid rendering issues
-  const displayIssues = demoIssues;
+  const displayIssues = issues;
 
   return (
     <Box sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -86,14 +58,14 @@ export default function PriorityQueue({ issues = [], onIssueSelect }: PriorityQu
               >
                 {issue.title}
               </Typography>
-              <Typography 
-                variant="caption" 
-                sx={{ 
+              <Typography
+                variant="caption"
+                sx={{
                   color: '#757575',
                   fontSize: 12,
                 }}
               >
-                {issue.address}
+                {issue.address || issue.location || 'N/A'}
               </Typography>
             </Box>
           </ListItem>

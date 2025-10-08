@@ -28,8 +28,6 @@ import {
   CalendarToday,
   Description,
 } from '@mui/icons-material';
-import DashboardLayout from '@/components/Layout/DashboardLayout';
-import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import { generatePDFReport, generateExcelReport, fetchReportData } from '@/lib/reports';
 import { saveAs } from 'file-saver';
 import * as XLSX from 'xlsx';
@@ -161,14 +159,12 @@ export default function Reports() {
   };
 
   return (
-    <ProtectedRoute>
-      <DashboardLayout>
-        <Box sx={{ p: 3 }}>
-          <Typography variant="h5" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 3 }}>
-            Reports
-          </Typography>
+    <Box sx={{ p: 3 }}>
+      <Typography variant="h5" sx={{ fontWeight: 600, color: '#1a1a1a', mb: 3 }}>
+        Reports
+      </Typography>
 
-          <Grid container spacing={3}>
+      <Grid container spacing={3}>
             {/* Report Generation */}
             <Grid item xs={12} lg={8}>
               <Card elevation={0} sx={{ border: '1px solid #e0e0e0', borderRadius: 1 }}>
@@ -418,8 +414,6 @@ export default function Reports() {
               </Card>
             </Grid>
           </Grid>
-        </Box>
-      </DashboardLayout>
-    </ProtectedRoute>
+    </Box>
   );
 }

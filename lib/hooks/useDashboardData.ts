@@ -30,14 +30,20 @@ export function useDashboardData() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      
+      console.log('Dashboard: Starting to fetch data...');
+
       // Fetch all issues from Supabase
       const { data: issues, error: issuesError } = await supabase
         .from('issues')
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (issuesError) throw issuesError;
+      if (issuesError) {
+        console.error('Dashboard: Error fetching issues:', issuesError);
+        throw issuesError;
+      }
+
+      console.log('Dashboard: Fetched issues:', issues?.length || 0);
 
       // Calculate stats from real data
       const today = new Date();
@@ -73,11 +79,12 @@ export function useDashboardData() {
           time: issue.created_at,
           user: issue.user_name || 'Anonymous',
           icon: 'report',
-          color: '#4F46E5'
+          color: '#4F46E5',
+          issue_id: issue.id
         });
       });
 
-      // Add recent comments as activities  
+      // Add recent comments as activities
       comments?.forEach(comment => {
         activities.push({
           id: `comment-${comment.id}`,
@@ -87,7 +94,8 @@ export function useDashboardData() {
           time: comment.created_at,
           user: comment.user_name,
           icon: 'comment',
-          color: '#10B981'
+          color: '#10B981',
+          issue_id: comment.issue_id
         });
       });
 
@@ -96,29 +104,51 @@ export function useDashboardData() {
         new Date(b.time).getTime() - new Date(a.time).getTime()
       );
 
+      // Normalize issues to extract location fields
+      const normalizedIssues = (issues || []).map(issue => {
+        // If location is a JSONB object, extract the fields
+        if (issue.location && typeof issue.location === 'object') {
+          return {
+            ...issue,
+            latitude: issue.location.latitude,
+            longitude: issue.location.longitude,
+            address: issue.location.address || 'Unknown location',
+            location: issue.location.address || 'Unknown location', // Also set as string for backward compatibility
+          };
+        }
+        return issue;
+      });
+
       setData({
         stats,
-        issues: issues || [],
+        issues: normalizedIssues,
         activities: activities.slice(0, 10), // Keep only 10 most recent
       });
 
+      console.log('Dashboard: Data set successfully');
+      setLoading(false);
+
     } catch (err) {
-      console.error('Error fetching dashboard data:', err);
+      console.error('Dashboard: Error fetching dashboard data:', err);
       setError(err);
-    } finally {
       setLoading(false);
     }
   };
 
   // Set up real-time subscriptions
   useEffect(() => {
-    // Initial fetch
-    fetchData();
+    console.log('Dashboard hook: useEffect triggered');
+
+    // Small delay to ensure Supabase is ready
+    const initTimer = setTimeout(() => {
+      console.log('Dashboard hook: Calling fetchData');
+      fetchData();
+    }, 100);
 
     // Subscribe to real-time changes
     const issuesSubscription = supabase
       .channel('dashboard-issues')
-      .on('postgres_changes', 
+      .on('postgres_changes',
         { event: '*', schema: 'public', table: 'issues' },
         (payload) => {
           console.log('Real-time issue update:', payload);
@@ -140,6 +170,7 @@ export function useDashboardData() {
 
     // Cleanup subscriptions
     return () => {
+      clearTimeout(initTimer);
       supabase.removeChannel(issuesSubscription);
       supabase.removeChannel(commentsSubscription);
     };

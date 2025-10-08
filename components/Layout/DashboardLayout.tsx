@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Box,
   Drawer,
@@ -45,6 +45,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/AuthContext';
 import Link from 'next/link';
+import { notificationService, Notification } from '@/lib/services/notificationService';
 
 const drawerWidth = 240;
 
@@ -85,15 +86,107 @@ interface DashboardLayoutProps {
   children: React.ReactNode;
 }
 
+// Helper function to get user initials
+const getUserInitials = (user: any): string => {
+  if (!user) return 'U';
+
+  // Try from displayName (Firebase) or name
+  const name = user.displayName || user.name;
+  if (name) {
+    const nameParts = name.trim().split(' ');
+    if (nameParts.length >= 2) {
+      return (nameParts[0].charAt(0) + nameParts[1].charAt(0)).toUpperCase();
+    }
+    return name.substring(0, 2).toUpperCase();
+  }
+
+  // Try from email
+  if (user.email) {
+    const emailName = user.email.split('@')[0];
+    if (emailName.length >= 2) {
+      return emailName.substring(0, 2).toUpperCase();
+    }
+    return emailName.charAt(0).toUpperCase() + 'U';
+  }
+
+  return 'U';
+};
+
+// Helper function to get icon for notification type
+const getNotificationIcon = (type: string) => {
+  switch (type) {
+    case 'issue_status':
+      return <CheckCircle sx={{ color: '#4caf50', fontSize: 20 }} />;
+    case 'assignment':
+      return <Info sx={{ color: '#b0d1c7', fontSize: 20 }} />;
+    case 'comment':
+      return <Info sx={{ color: '#2196f3', fontSize: 20 }} />;
+    case 'system':
+      return <Warning sx={{ color: '#ff9800', fontSize: 20 }} />;
+    default:
+      return <Info sx={{ color: '#b0d1c7', fontSize: 20 }} />;
+  }
+};
+
+// Helper function to format time ago
+const formatTimeAgo = (dateString: string) => {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / (1000 * 60));
+
+  if (diffInMinutes < 1) return 'Just now';
+  if (diffInMinutes < 60) return `${diffInMinutes} ${diffInMinutes === 1 ? 'minute' : 'minutes'} ago`;
+
+  const diffInHours = Math.floor(diffInMinutes / 60);
+  if (diffInHours < 24) return `${diffInHours} ${diffInHours === 1 ? 'hour' : 'hours'} ago`;
+
+  const diffInDays = Math.floor(diffInHours / 24);
+  return `${diffInDays} ${diffInDays === 1 ? 'day' : 'days'} ago`;
+};
+
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [notificationAnchorEl, setNotificationAnchorEl] = useState<null | HTMLElement>(null);
-  const [notificationCount, setNotificationCount] = useState(3);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notificationCount, setNotificationCount] = useState(0);
   const [profileAnchorEl, setProfileAnchorEl] = useState<null | HTMLElement>(null);
   const [profileHoverTimeout, setProfileHoverTimeout] = useState<NodeJS.Timeout | null>(null);
   const router = useRouter();
   const { logout, user } = useAuth();
+
+  // Load notifications on mount
+  useEffect(() => {
+    if (user?.uid) {
+      loadNotifications();
+      loadUnreadCount();
+
+      // Subscribe to real-time notifications
+      const subscription = notificationService.subscribeToNotifications(
+        user.uid,
+        (newNotification) => {
+          setNotifications((prev) => [newNotification, ...prev]);
+          setNotificationCount((prev) => prev + 1);
+        }
+      );
+
+      return () => {
+        subscription.unsubscribe();
+      };
+    }
+  }, [user]);
+
+  const loadNotifications = async () => {
+    if (!user?.uid) return;
+    const data = await notificationService.getNotifications(user.uid, 10);
+    setNotifications(data);
+  };
+
+  const loadUnreadCount = async () => {
+    if (!user?.uid) return;
+    const count = await notificationService.getUnreadCount(user.uid);
+    setNotificationCount(count);
+  };
 
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
@@ -101,8 +194,13 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const handleNotificationClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     setNotificationAnchorEl(event.currentTarget);
-    // Clear notification count when opening dropdown
+  };
+
+  const handleMarkAllAsRead = async () => {
+    if (!user?.uid) return;
+    await notificationService.markAllAsRead(user.uid);
     setNotificationCount(0);
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
   const handleNotificationClose = () => {
@@ -209,11 +307,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           <Box sx={{ flexGrow: 1 }} />
           
           {/* Actions */}
-          <IconButton 
+          <IconButton
             sx={{ color: '#757575' }}
             onClick={handleNotificationClick}
           >
-            <Badge badgeContent={notificationCount} color="error" variant="dot">
+            <Badge badgeContent={notificationCount} color="error" max={99}>
               <Notifications sx={{ fontSize: 22 }} />
             </Badge>
           </IconButton>
@@ -224,8 +322,8 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             onMouseLeave={handleProfileMouseLeave}
           >
             <Avatar
-              sx={{ 
-                width: 32, 
+              sx={{
+                width: 32,
                 height: 32,
                 backgroundColor: '#e0e0e0',
                 color: '#757575',
@@ -238,7 +336,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 }
               }}
             >
-              JD
+              {getUserInitials(user)}
             </Avatar>
           </Box>
         </Toolbar>
@@ -286,76 +384,79 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
             },
           }
         }}>
-          <Box sx={{ p: 2, borderBottom: '1px solid #e0e0e0', backgroundColor: 'white' }}>
+          <Box sx={{ p: 2, borderBottom: '1px solid #e0e0e0', backgroundColor: 'white', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#1a1a1a' }}>
               Notifications
             </Typography>
+            {notificationCount > 0 && (
+              <Button
+                size="small"
+                onClick={handleMarkAllAsRead}
+                sx={{
+                  fontSize: 11,
+                  textTransform: 'none',
+                  color: '#b0d1c7',
+                  '&:hover': {
+                    backgroundColor: 'rgba(176, 209, 199, 0.1)',
+                  },
+                }}
+              >
+                Mark all as read
+              </Button>
+            )}
           </Box>
           <List sx={{ p: 0 }}>
-            <ListItem sx={{ 
-              p: 2, 
-              borderBottom: '1px solid #f5f5f5',
-              alignItems: 'flex-start',
-              minHeight: 80
-            }}>
-              <ListItemIcon sx={{ minWidth: 40, mt: 0.5 }}>
-                <CheckCircle sx={{ color: '#4caf50', fontSize: 20 }} />
-              </ListItemIcon>
-              <Box sx={{ flex: 1 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, color: '#1a1a1a' }}>
-                  Issue Resolved
-                </Typography>
-                <Typography variant="caption" sx={{ color: '#757575', lineHeight: 1.3, display: 'block', mb: 0.5 }}>
-                  Pothole on Main Street has been fixed by Team A
-                </Typography>
-                <Typography variant="caption" sx={{ color: '#9e9e9e', fontSize: 11 }}>
-                  30 minutes ago
+            {notifications.length === 0 ? (
+              <Box sx={{ p: 4, textAlign: 'center' }}>
+                <Typography variant="body2" sx={{ color: '#757575' }}>
+                  No notifications yet
                 </Typography>
               </Box>
-            </ListItem>
-            
-            <ListItem sx={{ 
-              p: 2, 
-              borderBottom: '1px solid #f5f5f5',
-              alignItems: 'flex-start',
-              minHeight: 80
-            }}>
-              <ListItemIcon sx={{ minWidth: 40, mt: 0.5 }}>
-                <Info sx={{ color: '#b0d1c7', fontSize: 20 }} />
-              </ListItemIcon>
-              <Box sx={{ flex: 1 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, color: '#1a1a1a' }}>
-                  Team Dispatched
-                </Typography>
-                <Typography variant="caption" sx={{ color: '#757575', lineHeight: 1.3, display: 'block', mb: 0.5 }}>
-                  Team B has been dispatched to water leak on Oak Street
-                </Typography>
-                <Typography variant="caption" sx={{ color: '#9e9e9e', fontSize: 11 }}>
-                  1 hour ago
-                </Typography>
-              </Box>
-            </ListItem>
-            
-            <ListItem sx={{ 
-              p: 2,
-              alignItems: 'flex-start',
-              minHeight: 80
-            }}>
-              <ListItemIcon sx={{ minWidth: 40, mt: 0.5 }}>
-                <Warning sx={{ color: '#ff9800', fontSize: 20 }} />
-              </ListItemIcon>
-              <Box sx={{ flex: 1 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, mb: 0.5, color: '#1a1a1a' }}>
-                  New Critical Issue
-                </Typography>
-                <Typography variant="caption" sx={{ color: '#757575', lineHeight: 1.3, display: 'block', mb: 0.5 }}>
-                  Traffic light malfunction reported at Downtown Junction
-                </Typography>
-                <Typography variant="caption" sx={{ color: '#9e9e9e', fontSize: 11 }}>
-                  2 hours ago
-                </Typography>
-              </Box>
-            </ListItem>
+            ) : (
+              notifications.map((notification, index) => (
+                <ListItem
+                  key={notification.id}
+                  sx={{
+                    p: 2,
+                    borderBottom: index < notifications.length - 1 ? '1px solid #f5f5f5' : 'none',
+                    alignItems: 'flex-start',
+                    minHeight: 80,
+                    backgroundColor: notification.read ? 'transparent' : 'rgba(176, 209, 199, 0.05)',
+                    cursor: 'pointer',
+                    '&:hover': {
+                      backgroundColor: notification.read ? '#fafafa' : 'rgba(176, 209, 199, 0.1)',
+                    },
+                  }}
+                  onClick={async () => {
+                    if (!notification.read) {
+                      await notificationService.markAsRead(notification.id);
+                      setNotifications((prev) =>
+                        prev.map((n) => (n.id === notification.id ? { ...n, read: true } : n))
+                      );
+                      setNotificationCount((prev) => Math.max(0, prev - 1));
+                    }
+                  }}
+                >
+                  <ListItemIcon sx={{ minWidth: 40, mt: 0.5 }}>
+                    {getNotificationIcon(notification.type)}
+                  </ListItemIcon>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography variant="body2" sx={{ fontWeight: notification.read ? 400 : 600, mb: 0.5, color: '#1a1a1a' }}>
+                      {notification.title}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#757575', lineHeight: 1.3, display: 'block', mb: 0.5 }}>
+                      {notification.message}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#9e9e9e', fontSize: 11 }}>
+                      {formatTimeAgo(notification.created_at)}
+                    </Typography>
+                  </Box>
+                  {!notification.read && (
+                    <Box sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#b0d1c7', ml: 1, mt: 1 }} />
+                  )}
+                </ListItem>
+              ))
+            )}
           </List>
         </Paper>
       </Popover>
@@ -390,9 +491,9 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
           onMouseLeave={() => setProfileAnchorEl(null)}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
-            <Avatar 
-              sx={{ 
-                width: 40, 
+            <Avatar
+              sx={{
+                width: 40,
                 height: 40,
                 backgroundColor: '#b0d1c7',
                 color: 'white',
@@ -401,11 +502,11 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
                 mr: 2
               }}
             >
-              JD
+              {getUserInitials(user)}
             </Avatar>
             <Box>
               <Typography variant="body2" sx={{ fontWeight: 600, color: '#1a1a1a' }}>
-                {user?.name || 'John Doe'}
+                {user?.name || user?.email?.split('@')[0] || 'User'}
               </Typography>
               <Typography variant="caption" sx={{ color: '#757575' }}>
                 {user?.role || 'Administrator'}
