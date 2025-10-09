@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import ReactMarkdown from 'react-markdown'
 
 interface Message {
   id: string
@@ -26,13 +27,16 @@ export const MessageArea: React.FC<MessageAreaProps> = ({ messages, className = 
   }, [messages])
 
   return (
-    <div 
-      className={`flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-3 ${className}`} 
-      style={{ maxWidth: '400px', width: '100%' }}
+    <div
+      className={`message-area flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-3 ${className}`}
+      style={{
+        maxWidth: '400px',
+        width: '100%'
+      }}
       onWheel={(e) => e.stopPropagation()}
       onTouchMove={(e) => e.stopPropagation()}
     >
-      {messages.map((message) => (
+        {messages.map((message) => (
         <div 
           key={message.id} 
           className={`flex w-full ${message.sender === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -52,12 +56,24 @@ export const MessageArea: React.FC<MessageAreaProps> = ({ messages, className = 
                 hyphens: 'auto'
               }}
             >
-              <p className="text-sm" style={{ 
-                wordBreak: 'break-word', 
-                overflowWrap: 'break-word',
-                whiteSpace: 'pre-wrap',
-                margin: 0
-              }}>{message.text}</p>
+              {message.text === '...' ? (
+                <div className="loading-dots">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+              ) : message.sender === 'bot' ? (
+                <div className="text-sm markdown-content">
+                  <ReactMarkdown>{message.text}</ReactMarkdown>
+                </div>
+              ) : (
+                <p className="text-sm" style={{
+                  wordBreak: 'break-word',
+                  overflowWrap: 'break-word',
+                  whiteSpace: 'pre-wrap',
+                  margin: 0
+                }}>{message.text}</p>
+              )}
             </div>
             {/* Timestamp */}
             <span 

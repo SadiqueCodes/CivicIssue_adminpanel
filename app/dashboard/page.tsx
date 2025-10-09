@@ -11,12 +11,19 @@ import DashboardLayout from '@/components/Layout/DashboardLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import { useWebSocket } from '@/lib/hooks/useWebSocket';
 import { useDashboardData } from '@/lib/hooks/useDashboardData';
+import { useRealtimeIssues } from '@/lib/hooks/useRealtimeIssues';
 import toast from 'react-hot-toast';
 
 export default function DashboardPage() {
   const [selectedIssue, setSelectedIssue] = useState(null);
   const { stats, issues, activities, loading, error, refetch } = useDashboardData();
   const { messages, sendMessage, isConnected } = useWebSocket('ws://localhost:3000');
+
+  // Subscribe to real-time issue updates
+  useRealtimeIssues(() => {
+    console.log('Issue updated - refreshing dashboard data');
+    refetch();
+  });
 
   useEffect(() => {
     if (isConnected) {

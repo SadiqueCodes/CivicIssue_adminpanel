@@ -32,6 +32,7 @@ import {
   Error,
 } from '@mui/icons-material';
 import { supabase } from '@/lib/supabase';
+import { useRealtimeIssues } from '@/lib/hooks/useRealtimeIssues';
 
 interface Issue {
   id: string;
@@ -60,6 +61,12 @@ export default function Issues() {
   useEffect(() => {
     loadIssues();
   }, []);
+
+  // Subscribe to real-time issue updates
+  useRealtimeIssues(() => {
+    console.log('Issue updated - refreshing issues list');
+    loadIssues();
+  });
 
   const loadIssues = async () => {
     try {

@@ -1,12 +1,13 @@
 'use client'
 
 import React, { useState } from 'react'
-import { 
+import {
   SearchBar,
   type Suggestion
 } from '../../packages/chatbot/src'
 import { MessageArea } from './MessageArea'
 import { CustomMainInterface } from './CustomMainInterface'
+import { useAIChat } from '@/lib/hooks/useAIChat'
 
 interface Message {
   id: string
@@ -25,13 +26,15 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({ className = ''
   const [messages, setMessages] = useState<Message[]>([])
   const [currentView, setCurrentView] = useState<'welcome' | 'chat'>('welcome')
   const [inputValue, setInputValue] = useState('')
+  const [pendingAction, setPendingAction] = useState<any>(null)
+  const { sendMessage: sendAIMessage, isLoading } = useAIChat()
 
   // Admin panel specific suggestions
   const adminSuggestions: Suggestion[] = [
-    { id: '1', text: 'Show recent civic issues' },
-    { id: '2', text: 'Help with analytics dashboard' },
-    { id: '3', text: 'Assist with user management' },
-    { id: '4', text: 'Generate reports' }
+    { id: '1', text: 'Show me system status overview' },
+    { id: '2', text: 'How many critical issues do we have?' },
+    { id: '3', text: 'What is our current performance?' },
+    { id: '4', text: 'Show pending issues that need attention' }
   ]
 
   const handleToggleChat = () => {
@@ -52,7 +55,7 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({ className = ''
     setIsMinimized(false)
   }
 
-  const handleSuggestionClick = (suggestion: Suggestion) => {
+  const handleSuggestionClick = async (suggestion: Suggestion) => {
     // Add user message
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -61,20 +64,62 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({ className = ''
       timestamp: new Date()
     }
 
-    // Add bot response (you can customize this based on your admin panel needs)
-    const botResponse: Message = {
-      id: (Date.now() + 1).toString(),
-      text: `I'll help you with "${suggestion.text}". Let me gather the relevant information from your admin panel.`,
+    // Add loading message with dots
+    const loadingMessage: Message = {
+      id: 'loading',
+      text: '...',
       sender: 'bot',
       timestamp: new Date()
     }
 
-    setMessages(prev => [...prev, userMessage, botResponse])
+    setMessages(prev => [...prev, userMessage, loadingMessage])
     setCurrentView('chat')
+
+    try {
+      // Build conversation history for context
+      const conversationHistory = messages.map(m => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        content: m.text
+      }))
+
+      // Get real AI response with Supabase data and conversation history
+      const response = await sendAIMessage({
+        message: suggestion.text,
+        context: { conversationHistory }
+      })
+
+      const botResponse: Message = {
+        id: (Date.now() + 1).toString(),
+        text: response.response,
+        sender: 'bot',
+        timestamp: new Date()
+      }
+
+      // Check if action confirmation is required
+      if (response.action_required) {
+        setPendingAction(response.action_required)
+      }
+
+      // Remove loading message and add real response
+      setMessages(prev => prev.filter(m => m.id !== 'loading').concat(botResponse))
+    } catch (error) {
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        text: 'Sorry, I encountered an error. Please try again.',
+        sender: 'bot',
+        timestamp: new Date()
+      }
+      setMessages(prev => prev.filter(m => m.id !== 'loading').concat(errorMessage))
+    }
   }
 
-  const handleSendMessage = () => {
-    if (!inputValue.trim()) return
+  const handleSendMessage = async () => {
+    if (!inputValue.trim() || isLoading) return
+
+    // Switch to chat view if still on welcome screen
+    if (currentView === 'welcome') {
+      setCurrentView('chat')
+    }
 
     const userMessage: Message = {
       id: Date.now().toString(),
@@ -83,21 +128,119 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({ className = ''
       timestamp: new Date()
     }
 
-    // Simple bot response (customize based on your admin panel logic)
-    const botResponse: Message = {
-      id: (Date.now() + 1).toString(),
-      text: `Thank you for your message: "${inputValue}". As your admin assistant, I'm here to help you manage civic issues and analyze your data.`,
+    // Check for confirmation response to pending action
+    if (pendingAction && (inputValue.toLowerCase() === 'yes' || inputValue.toLowerCase() === 'no')) {
+      setMessages(prev => [...prev, userMessage])
+      setInputValue('')
+
+      if (inputValue.toLowerCase() === 'yes') {
+        // Execute the pending action
+        const loadingMessage: Message = {
+          id: 'loading',
+          text: '...',
+          sender: 'bot',
+          timestamp: new Date()
+        }
+        setMessages(prev => [...prev, loadingMessage])
+
+        try {
+          const response = await sendAIMessage({
+            message: '',
+            context: {},
+            executeAction: pendingAction
+          })
+
+          const resultMessage: Message = {
+            id: (Date.now() + 1).toString(),
+            text: response.response,
+            sender: 'bot',
+            timestamp: new Date()
+          }
+          setMessages(prev => prev.filter(m => m.id !== 'loading').concat(resultMessage))
+
+          // Trigger UI refresh if action was successful
+          if (response.success) {
+            // Dispatch custom event to notify other components
+            window.dispatchEvent(new CustomEvent('issue-updated'))
+            // Real-time subscriptions will handle the update automatically!
+            console.log('✅ Action successful - Real-time will update the UI');
+          }
+        } catch (error) {
+          const errorMessage: Message = {
+            id: (Date.now() + 1).toString(),
+            text: 'Failed to execute action. Please try again.',
+            sender: 'bot',
+            timestamp: new Date()
+          }
+          setMessages(prev => prev.filter(m => m.id !== 'loading').concat(errorMessage))
+        }
+      } else {
+        // Cancel action
+        const cancelMessage: Message = {
+          id: (Date.now() + 1).toString(),
+          text: 'Action cancelled.',
+          sender: 'bot',
+          timestamp: new Date()
+        }
+        setMessages(prev => [...prev, cancelMessage])
+      }
+      setPendingAction(null)
+      return
+    }
+
+    // Add loading message with dots
+    const loadingMessage: Message = {
+      id: 'loading',
+      text: '...',
       sender: 'bot',
       timestamp: new Date()
     }
 
-    setMessages(prev => [...prev, userMessage, botResponse])
+    setMessages(prev => [...prev, userMessage, loadingMessage])
+    const currentInput = inputValue
     setInputValue('')
+
+    try {
+      // Build conversation history for context
+      const conversationHistory = [...messages, userMessage].map(m => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        content: m.text
+      }))
+
+      // Get real AI response with Supabase data and conversation history
+      const response = await sendAIMessage({
+        message: currentInput,
+        context: { conversationHistory }
+      })
+
+      const botResponse: Message = {
+        id: (Date.now() + 1).toString(),
+        text: response.response,
+        sender: 'bot',
+        timestamp: new Date()
+      }
+
+      // Check if action confirmation is required
+      if (response.action_required) {
+        setPendingAction(response.action_required)
+      }
+
+      // Remove loading message and add real response
+      setMessages(prev => prev.filter(m => m.id !== 'loading').concat(botResponse))
+    } catch (error) {
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        text: 'Sorry, I encountered an error. Please try again.',
+        sender: 'bot',
+        timestamp: new Date()
+      }
+      setMessages(prev => prev.filter(m => m.id !== 'loading').concat(errorMessage))
+    }
   }
 
   if (!isOpen && !isMinimized) {
     return (
-      <div className={`fixed bottom-6 right-6 z-50 ${className}`}>
+      <div className={`fixed bottom-6 right-6 z-[9999] ${className}`}>
         <button
           onClick={handleToggleChat}
           className="w-16 h-16 bg-white rounded-full shadow-lg hover:shadow-xl border border-gray-200 flex items-center justify-center transition-all duration-300 hover:scale-105"
@@ -112,7 +255,7 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({ className = ''
 
   if (isMinimized) {
     return (
-      <div className={`fixed bottom-6 right-6 z-50 ${className}`}>
+      <div className={`fixed bottom-6 right-6 z-[9999] ${className}`}>
         <div className="relative">
           {/* Pulsing ring effect */}
           <div className="absolute inset-0 rounded-full animate-ping opacity-30" 
@@ -164,9 +307,9 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({ className = ''
   }
 
   return (
-    <div className={`fixed bottom-6 right-6 z-50 ${className}`}>
-      <div 
-        className="bg-white rounded-3xl shadow-2xl border border-gray-200 overflow-hidden"
+    <div className={`fixed bottom-6 right-6 z-[9999] ${className}`}>
+      <div
+        className="bg-white rounded-3xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col"
         style={{ width: '400px', height: '600px', maxWidth: '400px' }}
         onWheel={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
@@ -195,8 +338,8 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({ className = ''
         </div>
 
         {/* Content Area */}
-        <div className="flex-1 flex flex-col" style={{ height: 'calc(600px - 60px)' }}>
-          <div className="flex-1 overflow-hidden">
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex-1 overflow-y-auto">
             {currentView === 'welcome' ? (
               <CustomMainInterface
                 questionText="How can I help you manage your admin panel today?"
@@ -209,7 +352,7 @@ export const FloatingChatbot: React.FC<FloatingChatbotProps> = ({ className = ''
           </div>
 
           {/* Search Bar - Always at bottom */}
-          <div className="border-t border-gray-200 p-3 bg-white">
+          <div className="border-t border-gray-200 p-3 bg-white flex-shrink-0">
             <SearchBar
               value={inputValue}
               onChange={setInputValue}

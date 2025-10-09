@@ -4,12 +4,15 @@ import axios from 'axios';
 interface ChatMessage {
   message: string;
   context: any;
+  executeAction?: any;
 }
 
 interface ChatResponse {
   response: string;
   suggested_actions?: any[];
   context_updates?: any;
+  action_required?: any;
+  success?: boolean;
 }
 
 export function useAIChat() {
