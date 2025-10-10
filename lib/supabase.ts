@@ -3,7 +3,15 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+// Ensure a single Supabase client instance across HMR/SSR
+const globalForSupabase = globalThis as unknown as { supabase?: ReturnType<typeof createClient> };
+
+export const supabase =
+  globalForSupabase.supabase ?? createClient(supabaseUrl, supabaseAnonKey);
+
+if (!globalForSupabase.supabase) {
+  globalForSupabase.supabase = supabase;
+}
 
 // Database types (you can generate these from Supabase)
 export interface Database {

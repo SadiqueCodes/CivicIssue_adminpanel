@@ -9,7 +9,6 @@ import PriorityQueue from '@/components/Dashboard/PriorityQueue';
 import ActivityFeed from '@/components/Dashboard/ActivityFeed';
 import DashboardLayout from '@/components/Layout/DashboardLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
-import { useWebSocket } from '@/lib/hooks/useWebSocket';
 import { useDashboardData } from '@/lib/hooks/useDashboardData';
 import { useRealtimeIssues } from '@/lib/hooks/useRealtimeIssues';
 import toast from 'react-hot-toast';
@@ -17,29 +16,16 @@ import toast from 'react-hot-toast';
 export default function DashboardPage() {
   const [selectedIssue, setSelectedIssue] = useState(null);
   const { stats, issues, activities, loading, error, refetch } = useDashboardData();
-  const { messages, sendMessage, isConnected } = useWebSocket('ws://localhost:3000');
 
   // Subscribe to real-time issue updates
-  useRealtimeIssues(() => {
-    console.log('Issue updated - refreshing dashboard data');
+  useRealtimeIssues((evt) => {
+    if (evt?.eventType === 'INSERT') {
+      toast('New issue reported!', { icon: '🔔' });
+    }
     refetch();
   });
 
-  useEffect(() => {
-    if (isConnected) {
-      toast.success('Connected to real-time updates');
-    }
-  }, [isConnected]);
-
-  useEffect(() => {
-    const latestMessage = messages[messages.length - 1];
-    if (latestMessage?.type === 'new_issue') {
-      toast('New issue reported!', {
-        icon: '🔔',
-      });
-      refetch();
-    }
-  }, [messages, refetch]);
+  // WebSocket-based messaging removed to avoid duplicate realtime sources
 
   const handleIssueSelect = (issue: any) => {
     setSelectedIssue(issue);

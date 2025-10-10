@@ -1,16 +1,22 @@
 import { useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 
-export function useRealtimeIssues(onUpdate: () => void) {
+type IssuesChangePayload = {
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE' | string;
+  new?: any;
+  old?: any;
+};
+
+export function useRealtimeIssues(onEvent: (evt: IssuesChangePayload) => void) {
   // Keep latest callback without changing effect dependencies
-  const onUpdateRef = useRef(onUpdate);
+  const onEventRef = useRef(onEvent);
   useEffect(() => {
-    onUpdateRef.current = onUpdate;
-  }, [onUpdate]);
+    onEventRef.current = onEvent;
+  }, [onEvent]);
 
   const handleUpdate = useCallback(() => {
     console.log('🔄 Real-time update triggered - refreshing data...');
-    onUpdateRef.current?.();
+    // Backward safety: no-op here; we use the payload callback below
   }, []);
 
   useEffect(() => {
@@ -41,7 +47,11 @@ export function useRealtimeIssues(onUpdate: () => void) {
         },
         (payload) => {
           console.log('✅ Real-time change detected:', payload.eventType, payload);
-          handleUpdate();
+          onEventRef.current?.({
+            eventType: payload.eventType as any,
+            new: (payload as any).new,
+            old: (payload as any).old,
+          });
         }
       )
       .subscribe((status) => {
