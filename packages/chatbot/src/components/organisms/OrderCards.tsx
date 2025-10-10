@@ -1,5 +1,4 @@
 import React, { useState, useRef } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 export interface Order {
   id: string
@@ -42,6 +41,16 @@ export const OrderCards: React.FC<OrderCardsProps> = ({
   children,
   isExpanded = false
 }) => {
+  const ChevronLeftIcon: React.FC<{ size?: number; color?: string }> = ({ size = 20, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M15 18L9 12L15 6" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+  const ChevronRightIcon: React.FC<{ size?: number; color?: string }> = ({ size = 20, color = 'currentColor' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M9 18L15 12L9 6" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
   const [hoveredCard, setHoveredCard] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
   const scrollContainerRef = useRef<HTMLDivElement>(null)

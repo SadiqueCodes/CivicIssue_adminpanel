@@ -37,7 +37,7 @@
     "@radix-ui/react-toast": "^1.1.5",
     "@de/core": "workspace:*",
     "class-variance-authority": "^0.7.0",
-    "lucide-react": "^0.312.0",
+    "lucide-react": "^0.543.0",
     "react-aria-components": "^1.0.0",
     "tailwindcss-animate": "^1.0.7"
   },

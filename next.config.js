@@ -10,9 +10,7 @@ const nextConfig = {
       'civic-reporter.s3.amazonaws.com',
     ],
   },
-  experimental: {
-    serverActions: true,
-  },
+  // experimental.serverActions was removed in Next.js 14; Server Actions are on by default
   env: {
     NEXT_PUBLIC_APP_NAME: 'CivicIssue Admin Panel',
     NEXT_PUBLIC_APP_VERSION: '1.0.0',

@@ -2,16 +2,16 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { auth } from '@/lib/firebase';
+import type { User } from 'firebase/auth';
 import {
-  auth,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
   sendPasswordResetEmail,
   updateProfile,
-  User
-} from '@/lib/firebase';
+} from 'firebase/auth';
 import toast from 'react-hot-toast';
 
 interface AuthContextType {

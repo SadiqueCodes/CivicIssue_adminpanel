@@ -146,8 +146,14 @@ export function useDashboardData() {
     }, 100);
 
     // Subscribe to real-time changes
+    const issuesChannelName = 'dashboard-issues';
+    const commentsChannelName = 'dashboard-comments';
+    const existingIssues = (supabase as any).getChannels?.()?.find((ch: any) => ch?.topic === issuesChannelName);
+    if (existingIssues) {
+      try { supabase.removeChannel(existingIssues); } catch {}
+    }
     const issuesSubscription = supabase
-      .channel('dashboard-issues')
+      .channel(issuesChannelName)
       .on('postgres_changes',
         { event: '*', schema: 'public', table: 'issues' },
         (payload) => {
@@ -157,8 +163,12 @@ export function useDashboardData() {
       )
       .subscribe();
 
+    const existingComments = (supabase as any).getChannels?.()?.find((ch: any) => ch?.topic === commentsChannelName);
+    if (existingComments) {
+      try { supabase.removeChannel(existingComments); } catch {}
+    }
     const commentsSubscription = supabase
-      .channel('dashboard-comments')
+      .channel(commentsChannelName)
       .on('postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'comments' },
         (payload) => {

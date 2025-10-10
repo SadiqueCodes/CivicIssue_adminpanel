@@ -1,5 +1,4 @@
 import React from 'react'
-import { X } from 'lucide-react'
 import { SparkleIcon, ResizeIcon, MaximizeIcon } from '../atoms'
 
 export interface MainHeaderProps {
@@ -22,6 +21,12 @@ export const MainHeader: React.FC<MainHeaderProps> = ({
   showResizeIcons = true,
   children
 }) => {
+  const CloseIcon: React.FC<{ size?: number; color?: string }> = ({ size = 18, color = 'white' }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M18 6L6 18" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M6 6L18 18" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
   return (
     <div
       style={{
@@ -88,7 +93,7 @@ export const MainHeader: React.FC<MainHeaderProps> = ({
           className="text-white hover:text-white/80 transition-colors"
           style={{ padding: '4px' }}
         >
-          <X size={18} color="white" />
+          <CloseIcon size={18} color="white" />
         </button>
       </div>
 

@@ -13,8 +13,17 @@ export function useWebSocket(url?: string) {
 
   useEffect(() => {
     // Use Supabase real-time instead of WebSocket
+    const channelName = 'realtime-issues';
+    const existing = (supabase as any).getChannels?.()
+      ?.find((ch: any) => ch?.topic === channelName);
+    if (existing) {
+      try {
+        supabase.removeChannel(existing);
+      } catch {}
+    }
+
     const subscription = supabase
-      .channel('realtime-issues')
+      .channel(channelName)
       .on('postgres_changes', { 
         event: 'INSERT', 
         schema: 'public', 

@@ -1,19 +1,37 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 
 export function useRealtimeIssues(onUpdate: () => void) {
-  // Memoize callback to prevent infinite re-subscriptions
+  // Keep latest callback without changing effect dependencies
+  const onUpdateRef = useRef(onUpdate);
+  useEffect(() => {
+    onUpdateRef.current = onUpdate;
+  }, [onUpdate]);
+
   const handleUpdate = useCallback(() => {
     console.log('🔄 Real-time update triggered - refreshing data...');
-    onUpdate();
-  }, [onUpdate]);
+    onUpdateRef.current?.();
+  }, []);
 
   useEffect(() => {
     console.log('📡 Setting up real-time subscription for issues table...');
 
     // Subscribe to all changes on the issues table
+    const channelName = 'issues-changes';
+    // Prevent duplicate subscriptions in dev (React StrictMode double-mount)
+    const existing = (supabase as any).getChannels?.()
+      ?.find((ch: any) => ch?.topic === channelName);
+    if (existing) {
+      try {
+        console.log('♻️ Removing existing channel to avoid duplicates:', channelName);
+        supabase.removeChannel(existing);
+      } catch (e) {
+        console.warn('Could not remove existing channel:', e);
+      }
+    }
+
     const channel = supabase
-      .channel('issues-changes')
+      .channel(channelName)
       .on(
         'postgres_changes',
         {
@@ -35,5 +53,5 @@ export function useRealtimeIssues(onUpdate: () => void) {
       console.log('🔌 Cleaning up real-time subscription...');
       supabase.removeChannel(channel);
     };
-  }, [handleUpdate]);
+  }, []);
 }
