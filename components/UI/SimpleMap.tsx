@@ -27,13 +27,13 @@ export function SimpleMap({
     if (!mapRef.current && !mapInitialized.current) {
       mapInitialized.current = true;
       mapRef.current = L.map('simple-map', {
-        center: [23.6102, 85.2799], // Center of Jharkhand
-        zoom: 8,
-        minZoom: 7,
+        center: [22.7196, 75.8577], // Center of Indore
+        zoom: 11,
+        minZoom: 8,
         maxZoom: 18,
         maxBounds: [
-          [21.9, 83.3], // Southwest corner of Jharkhand
-          [25.3, 87.9]  // Northeast corner of Jharkhand
+          [22.4, 75.4], // Southwest corner of Indore area
+          [23.0, 76.3]  // Northeast corner of Indore area
         ],
         maxBoundsViscosity: 1.0
       });
@@ -48,7 +48,7 @@ export function SimpleMap({
     markersRef.current.forEach(marker => marker.remove());
     markersRef.current = [];
 
-    // Demo issues across Jharkhand (fallback if no real data)
+    // Demo issues across Indore (fallback if no real data)
     const demoIssues = [
       {
         id: '1',
@@ -56,9 +56,9 @@ export function SimpleMap({
         category: 'Road',
         priority: 'critical',
         status: 'pending',
-        lat: 23.3569,
-        lng: 85.3342,
-        address: 'Kanke Road, Ranchi',
+        lat: 22.7196,
+        lng: 75.8577,
+        address: 'Rajwada, Indore',
       },
       {
         id: '2',
@@ -66,9 +66,9 @@ export function SimpleMap({
         category: 'Water',
         priority: 'high',
         status: 'in_progress',
-        lat: 23.3551,
-        lng: 85.3240,
-        address: 'Upper Bazaar, Ranchi',
+        lat: 22.7239,
+        lng: 75.8540,
+        address: 'Sarafa Bazaar, Indore',
       },
       {
         id: '3',
@@ -76,9 +76,9 @@ export function SimpleMap({
         category: 'Traffic',
         priority: 'high',
         status: 'pending',
-        lat: 23.3608,
-        lng: 85.3330,
-        address: 'Firayalal Chowk, Ranchi',
+        lat: 22.7156,
+        lng: 75.8619,
+        address: 'Palasia Square, Indore',
       },
       {
         id: '4',
@@ -86,9 +86,9 @@ export function SimpleMap({
         category: 'Lighting',
         priority: 'medium',
         status: 'pending',
-        lat: 22.8046,
-        lng: 86.2029,
-        address: 'Sakchi, Jamshedpur',
+        lat: 22.7279,
+        lng: 75.8432,
+        address: 'Vijay Nagar, Indore',
       },
       {
         id: '5',
@@ -96,9 +96,9 @@ export function SimpleMap({
         category: 'Drainage',
         priority: 'high',
         status: 'in_progress',
-        lat: 23.6693,
-        lng: 86.1511,
-        address: 'Station Road, Dhanbad',
+        lat: 22.7115,
+        lng: 75.8724,
+        address: 'Bhawarkuan, Indore',
       },
       {
         id: '6',
@@ -106,9 +106,9 @@ export function SimpleMap({
         category: 'Road',
         priority: 'medium',
         status: 'pending',
-        lat: 23.7957,
-        lng: 86.4304,
-        address: 'GT Road, Bokaro',
+        lat: 22.7324,
+        lng: 75.8367,
+        address: 'Rau, Indore',
       },
       {
         id: '7',
@@ -116,9 +116,9 @@ export function SimpleMap({
         category: 'Sanitation',
         priority: 'low',
         status: 'resolved',
-        lat: 24.4798,
-        lng: 85.5556,
-        address: 'Civil Lines, Hazaribagh',
+        lat: 22.7078,
+        lng: 75.8845,
+        address: 'Lasudia Mori, Indore',
       },
       {
         id: '8',
@@ -126,9 +126,9 @@ export function SimpleMap({
         category: 'Water',
         priority: 'critical',
         status: 'pending',
-        lat: 24.0134,
-        lng: 85.0359,
-        address: 'Main Market, Ramgarh',
+        lat: 22.7489,
+        lng: 75.8201,
+        address: 'Airport Road, Indore',
       },
     ];
 
@@ -252,10 +252,10 @@ export function SimpleMap({
         pointerEvents: 'none'
       }}>
         <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#1a1a1a' }}>
-          Jharkhand Civic Issues
+          Indore Civic Issues
         </div>
         <div style={{ fontSize: '11px', color: '#666', marginTop: '2px' }}>
-          8 active issues across the state
+          8 active issues across the city
         </div>
       </div>
 

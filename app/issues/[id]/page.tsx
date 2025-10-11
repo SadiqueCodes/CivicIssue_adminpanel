@@ -185,7 +185,7 @@ export default function IssueDetail() {
         .from('issues')
         .update({
           assigned_to: team?.name || '',
-          status: 'in-progress'
+          status: 'in_progress'
         })
         .eq('id', issue.id);
 
@@ -208,7 +208,7 @@ export default function IssueDetail() {
       setIssue(prev => prev ? ({
         ...prev,
         assignedTo: team?.name || '',
-        status: 'in-progress',
+        status: 'in_progress',
         updates: [
           ...prev.updates,
           {
